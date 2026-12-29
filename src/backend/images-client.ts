@@ -1,6 +1,8 @@
 import type { AuthManager, Credentials } from "../auth/manager.js";
 import { SOURCE_LABELS } from "../auth/manager.js";
 import type { CredentialSource } from "../config.js";
+import { LEGACY_PROVIDER, requireNativeAnimation, type ImageProvider, type CreateImageRequest, type CreatedImage } from "./provider.js";
+export type { Background, ImageInput, CreateImageRequest, CreatedImage } from "./provider.js";
 import { IMAGE_MODEL, MAX_INPUT_IMAGES, MAX_OUTPUT_IMAGE_BYTES } from "../constants.js";
 import { ImagegenError, loginHint, toImagegenError } from "../errors.js";
 import { sniffImageMime } from "../images/codec.js";
@@ -8,37 +10,6 @@ import type { Logger } from "../log.js";
 import { formatWhen } from "../util/format.js";
 import { anySignal, isRecord, num, readBody, sleep, snippet, str } from "../util/http.js";
 import { exhaustedResetAt, parseRateLimitHeaders, parseUsageResponse, type RateLimitSnapshot, type UsageSnapshot } from "./ratelimits.js";
-
-export type Background = "auto" | "transparent" | "opaque";
-
-export interface ImageInput {
-  /** `data:<mime>;base64,<…>` */
-  dataUrl: string;
-}
-
-export interface CreateImageRequest {
-  prompt: string;
-  background: Background;
-  /** Present => POST /images/edits (edit / reference-guided generation); absent => /images/generations. */
-  images?: readonly ImageInput[];
-}
-
-export interface CreatedImage {
-  bytes: Buffer;
-  mimeType: string;
-  /** Metadata echoed by the service. */
-  background?: string;
-  size?: string;
-  quality?: string;
-  outputFormat?: string;
-  generationId?: string;
-  metadata?: Record<string, string | number | boolean>;
-  requestId?: string;
-  usage?: Record<string, unknown>;
-  rateLimits?: RateLimitSnapshot;
-  elapsedMs: number;
-  credentialSource: CredentialSource;
-}
 
 export interface ImagesClientOptions {
   baseUrl: string;
@@ -61,7 +32,8 @@ const DEFAULT_RETRY_DELAYS = [1_000, 3_000];
  *   POST {base}/images/edits         {…, images: [{image_url: data-url}]}   (max 5 images)
  * Auth: `Authorization: Bearer <ChatGPT access token>` + `ChatGPT-Account-ID`.
  */
-export class ImagesClient {
+export class ImagesClient implements ImageProvider {
+  readonly capabilities = LEGACY_PROVIDER;
   constructor(
     private readonly auth: AuthManager,
     private readonly o: ImagesClientOptions,
@@ -81,6 +53,8 @@ export class ImagesClient {
 
   async createImage(req: CreateImageRequest, options: { signal?: AbortSignal } = {}): Promise<CreatedImage> {
     const images = req.images ?? [];
+    // The legacy route has no established native GIF support. Never send animation controls.
+    if (req.animation !== undefined) requireNativeAnimation(this.capabilities, images.length ? "edit_image" : "generate_image");
     if (images.length > MAX_INPUT_IMAGES) {
       throw new ImagegenError("invalid_input", `At most ${MAX_INPUT_IMAGES} input images are supported (got ${images.length}).`);
     }

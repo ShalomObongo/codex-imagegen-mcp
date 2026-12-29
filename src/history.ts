@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { HistoryMode } from "./config.js";
+import type { AnimationMetadata } from "./backend/provider.js";
 import { MAX_OUTPUT_IMAGE_BYTES } from "./constants.js";
 import { ImagegenError } from "./errors.js";
 import { inside, readFileBounded } from "./images/bounds.js";
@@ -33,6 +34,8 @@ export interface HistoryEntry {
   workspace_id?: string;
   sha256?: string;
   transparent?: boolean;
+  animation?: AnimationMetadata;
+  provider?: string;
   image_metadata?: Record<string, string | number | boolean>;
 }
 

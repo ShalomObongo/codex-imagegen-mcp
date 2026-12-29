@@ -36,9 +36,15 @@
 - **Desktop compatibility profile:** `codex-imagegen-mcp capabilities` / `imagegen://capabilities` describes verified local behavior against the installed desktop 0.180.0-alpha.5.1 baseline, without contacting any service or inspecting credentials.
 - **Scoped edits:** choose one to five ordered `image_ids` instead of file references; IDs verify workspace ownership and the saved bytes' SHA-256 before reuse.
 - **Reliable results:** richer MIME/dimension/alpha/integrity/request metadata, bounded response and pixel handling, unsaved-result previews, active limit/reset information, and no automatic repeat after an ambiguous generation failure.
-- **Local history controls:** `CODEX_IMAGEGEN_HISTORY=full|metadata|off`. No paid fallback or new authentication methods; GIF and model selection remain unsupported.
+- **Local history controls:** `CODEX_IMAGEGEN_HISTORY=full|metadata|off`. No paid fallback or new authentication methods; the original v0.3.0 legacy provider remains still-image-only.
 
 [Compatibility and migration details →](docs/DESKTOP-COMPATIBILITY.md) · [Changelog →](CHANGELOG.md)
+
+### Native GIF animation readiness (v0.3.1)
+
+The shared image engine can now validate, preserve and deliver an animated GIF from an adapter that explicitly supports native animation. The bundled legacy Codex provider **still cannot generate GIFs**: its normal schema only exposes PNG/JPEG, GIF requests fail before network access, and no experimental flags, private endpoint changes, credentials, API-key provider or paid fallback are introduced. The animation path is exercised using a synthetic offline provider. No live native GIF generation has been verified; [issue #16](https://github.com/ShalomObongo/codex-imagegen-mcp/issues/16) remains open.
+
+See [native animation parameters and results](docs/TOOLS.md#native-gif-animation-provider-dependent).
 
 ## What it does
 
@@ -202,7 +208,7 @@ sequenceDiagram
     M-->>A: path, size, background + a 1024 px preview
 ```
 
-It sends the same request as the image tool built into the Codex app, byte for byte. As OpenAI improves Codex's image model on the server, this server gets the same upgrade. [How that was reverse-engineered →](docs/BACKEND.md)
+The existing legacy still-image adapter mirrors the observed Codex request shape. Desktop changes and service capabilities are not third-party access or upgrade guarantees. [How that was reverse-engineered →](docs/BACKEND.md)
 
 ## Signing in
 
@@ -245,6 +251,8 @@ codex-imagegen-mcp generate "Image 1: add a tiny straw hat; keep everything else
 codex-imagegen-mcp remove-bg sprite-on-green.png -o sprite.png
 codex-imagegen-mcp config zed              # print a tool's config snippet to add by hand
 ```
+
+The CLI also recognizes `--gif`, `--format gif`, `--frame-count` and `--frame-duration-ms` for provider-neutral animation readiness. The shipped provider rejects these requests without contacting the backend, rather than generating a still image or silently switching providers.
 
 ## Supported tools
 

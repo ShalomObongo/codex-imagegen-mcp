@@ -2,6 +2,7 @@
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import { CAPABILITIES } from "./backend/capabilities.js";
 import type { Background } from "./backend/images-client.js";
+import type { AnimationOptions } from "./backend/provider.js";
 import { loadConfig } from "./config.js";
 import { DEFAULT_SERVER_NAME, PACKAGE_NAME, VERSION } from "./constants.js";
 import { runDoctor } from "./doctor.js";
@@ -54,7 +55,8 @@ Images (terminal use; the same engine as the MCP tools)
       -i, --image <ref>     input image path/URL (repeatable, max 5)
       --image-id <id>       scoped saved artifact ID (repeatable, instead of --image)
       -a, --aspect <ratio>  ${ASPECT_RATIOS.join(", ")}
-      -b, --background <auto|transparent|opaque>   -n <1-4>   --format <png|jpeg>   --overwrite   --json
+      -b, --background <auto|transparent|opaque>   -n <1-4>   --format <png|jpeg|gif>   --overwrite   --json
+      --gif  --frame-count <2-16>  --frame-duration-ms <20-2000>  (native GIF: supported provider required; unavailable by default)
   remove-bg <input>         Remove a flat background locally (chroma key) -> transparent PNG
       -o, --out <path>  --key-color <#hex>  --hard  --no-despill  --tolerance <n>
       --transparent-threshold <n>  --opaque-threshold <n>  --edge-contract <n>  --edge-feather <n>  --overwrite
@@ -152,6 +154,9 @@ async function cmdGenerate(args: string[]): Promise<void> {
       background: { type: "string", short: "b" },
       n: { type: "string", short: "n" },
       format: { type: "string" },
+      gif: { type: "boolean" },
+      "frame-count": { type: "string" },
+      "frame-duration-ms": { type: "string" },
       overwrite: { type: "boolean" },
       json: { type: "boolean" },
     },
@@ -163,7 +168,7 @@ async function cmdGenerate(args: string[]): Promise<void> {
   if (!(ASPECT_RATIOS as readonly string[]).includes(aspect)) fail(`--aspect must be one of ${ASPECT_RATIOS.join(", ")}.`, 2);
   const background = values.background ?? "auto";
   if (!["auto", "transparent", "opaque"].includes(background)) fail("--background must be auto, transparent or opaque.", 2);
-  if (values.format && !["png", "jpeg"].includes(values.format)) fail("--format must be png or jpeg.", 2);
+  if (values.format && !["png", "jpeg", "gif"].includes(values.format)) fail("--format must be png, jpeg or gif.", 2);
   const images = values.image ?? [];
   const ids = values["image-id"] ?? [];
   if (images.length && ids.length) fail("Choose --image or --image-id, not both.", 2);
@@ -180,6 +185,14 @@ async function cmdGenerate(args: string[]): Promise<void> {
   if (ids.length > 0) req.imageIds = ids;
   if (values.out) req.outputPath = values.out;
   if (values.format) req.outputFormat = values.format as OutputFormat;
+  if (values.gif || values["frame-count"] !== undefined || values["frame-duration-ms"] !== undefined) {
+    const gif: AnimationOptions = {};
+    const fc = intOption(values["frame-count"], "frame-count", 2, 16);
+    const fd = intOption(values["frame-duration-ms"], "frame-duration-ms", 20, 2000);
+    if (fc !== undefined) gif.frame_count = fc;
+    if (fd !== undefined) gif.frame_duration_ms = fd;
+    req.gif = gif;
+  }
   const deps = cliDeps();
   const signal = abortOnSigint();
   if (!values.json) process.stderr.write(`${req.tool === "edit_image" ? "Editing" : "Generating"}… (usually 15-60 s)\n`);
@@ -192,7 +205,7 @@ async function cmdGenerate(args: string[]): Promise<void> {
     out(JSON.stringify({ ...result, inputs: result.inputs.map(({ label, path, width, height, mimeType }) => ({ label, path, width, height, mimeType })), saved: result.saved.map(({ preview: _p, ...s }) => s), unsaved: result.unsaved.map(({ preview: _p, ...u }) => u), failures: result.failures.map((f) => ({ kind: f.kind, message: f.message, details: f.details })) }, null, 2));
   } else {
     for (const s of result.saved) {
-      out(`✓ ${s.path}  (${s.width ?? "?"}×${s.height ?? "?"}, ${formatBytes(s.bytes)}, ${s.transparent === true || s.background === "transparent" ? "transparent" : "opaque"}, ${formatSeconds(s.elapsedMs)})`);
+      out(`✓ ${s.path}  (${s.width ?? "?"}×${s.height ?? "?"}, ${formatBytes(s.bytes)}, ${s.animation ? (s.transparent ? "transparency verified" : "no transparent pixels") : s.transparent === true || s.background === "transparent" ? "transparent" : "opaque"}, ${formatSeconds(s.elapsedMs)}${s.animation ? `, GIF ${s.animation.frame_count} frames / ${s.animation.duration_ms}ms / ${s.animation.loop_count === 0 ? "infinite loop" : s.animation.loop_count === undefined ? "no loop extension" : `loop count ${s.animation.loop_count}`}` : ""})`);
     }
     for (const u of result.unsaved) process.stderr.write(`Warning: ${u.reason}\n`);
     for (const w of result.warnings) process.stderr.write(`Warning: ${w}\n`);

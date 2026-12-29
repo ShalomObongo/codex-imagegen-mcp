@@ -4,7 +4,7 @@ The server exposes five tools. Check offline `imagegen://capabilities`; legacy t
 
 ## generate_image
 
-Create a new image from text. Calls `POST /backend-api/codex/images/generations`.
+Create a new image from text. The bundled legacy still-image adapter calls `POST /backend-api/codex/images/generations`.
 
 | Parameter | Default | Notes |
 |---|---|---|
@@ -21,7 +21,7 @@ The text result lists each saved file with its dimensions, size, background, and
 
 ## edit_image
 
-Edit images, or generate with reference images. Calls `POST /backend-api/codex/images/edits`. It takes the same parameters as `generate_image`, plus:
+Edit images, or generate with reference images. The bundled legacy still-image adapter calls `POST /backend-api/codex/images/edits`. It takes the same parameters as `generate_image`, plus:
 
 | Parameter | Notes |
 |---|---|
@@ -31,6 +31,16 @@ Edit images, or generate with reference images. Calls `POST /backend-api/codex/i
 - **Indexing:** The first item in the chosen array is Image 1, the primary edit target. Refer to the others by index in the prompt.
 - **Inputs:** the input files are never modified.
 - **Iterating:** select a previous saved ID or output path as Image 1. Changed or out-of-scope IDs fail closed.
+
+## Native animation (provider-dependent, v0.3.1 readiness)
+
+The bundled legacy provider does **not** support GIF generation/editing. Check the offline `imagegen://capabilities` (`native_animation.generate` or `.edit`) and actual operation schema. Legacy schemas omit GIF controls; `.gif` output paths and CLI animation options fail closed before a generation request. No live native GIF-capable provider is included; only offline synthetic adapter tests validate the shared engine. No hidden flags, alternate private routes, or automatic paid fallback.
+
+Only with an explicitly capable adapter, request `output_format: "gif"`, a `.gif` destination, or `gif: {}` options. Use `n: 1`; `gif.frame_count` 2–16 (default 9); `gif.frame_duration_ms` 20–2000 ms (default 200, rounded to nearest 10 ms). GIF options cannot be mixed with PNG/JPEG format. For guided animation, edit references must be still images, not GIFs. The CLI recognizes `--gif`, `--format gif`, `--frame-count` and `--frame-duration-ms` but the bundled provider rejects such requests before network access.
+
+A valid animation is never flattened or re-encoded: save exact `.gif` bytes and return `image/gif`, dimensions, SHA-256, scoped ID and verified `animation` metadata (`frame_count`, `frame_durations_ms`, `frame_duration_ms` only if uniform, `duration_ms` for one pass, optional `loop_count`, 0 = infinite). A timing or looping difference from the request is reported honestly, without automatic regeneration. Invalid/truncated/static or oversized GIFs fail closed. Limits: 64 MiB encoded, 16 frames, 16,384 px per edge, 24 million logical-canvas pixels, 48 million aggregate logical-canvas pixels and one million sub-blocks; generated animation delays must be 20–2000 ms. Tool preview is a static first-frame JPEG; a scoped resource returns exact original bytes up to 6 MiB, and a static preview above that limit. Never suggest the preview contains motion.
+
+The [official native GIF documentation](https://developers.openai.com/api/docs/guides/image-generation#generate-animated-gif-output) is a separately authorized API surface, not evidence of legacy support. [Feature request #16](https://github.com/ShalomObongo/codex-imagegen-mcp/issues/16) is not fulfilled until a supported native provider is available and verified.
 
 ## remove_background
 

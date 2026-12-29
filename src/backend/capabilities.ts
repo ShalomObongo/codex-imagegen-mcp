@@ -1,3 +1,5 @@
+import { ANIMATION_LIMITS, LEGACY_PROVIDER, type ProviderCapabilities } from "./provider.js";
+
 /** Static compatibility descriptor. This is not a service probe or entitlement decision. */
 export const CAPABILITIES = {
   provider: "legacy_codex_compatibility",
@@ -14,5 +16,25 @@ export const CAPABILITIES = {
   formats: { png: "raster", jpeg: "local_conversion" },
   edits: { max_references: 5, scoped_artifact_ids: true },
   unavailable: ["gif", "svg", "webp_output", "model_selection", "exact_size", "quality_selection", "remote_environment_paths"],
+  native_animation: {
+    generate: false, edit: false, provider_required: true,
+    frame_count: { min: ANIMATION_LIMITS.minFrames, max: ANIMATION_LIMITS.maxFrames, default: ANIMATION_LIMITS.defaultFrames },
+    frame_duration_ms: { min: ANIMATION_LIMITS.minFrameDurationMs, max: ANIMATION_LIMITS.maxFrameDurationMs, default: ANIMATION_LIMITS.defaultFrameDurationMs, rounded_to_ms: 10 },
+    variants_per_call: 1, preview: "static_first_frame",
+  },
   live_entitlement: "not_verified",
 } as const;
+
+/** The selected adapter is the sole source of capability truth; no overrides or service probes. */
+export function capabilitiesFor(provider: ProviderCapabilities = LEGACY_PROVIDER) {
+  const supported = provider.nativeAnimation.generate || provider.nativeAnimation.edit;
+  return {
+    ...CAPABILITIES,
+    provider: provider.id,
+    access: provider.access,
+    official_third_party_image_api: provider.officialThirdPartyImageApi,
+    formats: { ...CAPABILITIES.formats, ...(supported ? { gif: "native_animation_lossless" } : {}) },
+    unavailable: CAPABILITIES.unavailable.filter((format) => format !== "gif" || !supported),
+    native_animation: { ...CAPABILITIES.native_animation, ...provider.nativeAnimation },
+  };
+}

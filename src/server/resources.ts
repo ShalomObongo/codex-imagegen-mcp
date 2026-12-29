@@ -3,12 +3,13 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { ResourceTemplate, type McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ErrorCode, McpError, type ReadResourceResult } from "@modelcontextprotocol/sdk/types.js";
-import { CAPABILITIES } from "../backend/capabilities.js";
+import { capabilitiesFor } from "../backend/capabilities.js";
 import { SKILL_SOURCE_DIR } from "../constants.js";
 import { buildPreview } from "../images/preview.js";
 import type { ToolContext } from "./context.js";
 
-const MAX_BLOB_BYTES = 8 * 1024 * 1024;
+// 6 MiB raw produces 8 MiB base64, leaving room for the MCP envelope.
+const MAX_BLOB_BYTES = 6 * 1024 * 1024;
 
 /** SKILL.md plus references/*.md of the bundled skill, as [relativePath, absolutePath]. */
 export function skillFiles(dir = SKILL_SOURCE_DIR): [string, string][] {
@@ -27,7 +28,7 @@ export function skillFiles(dir = SKILL_SOURCE_DIR): [string, string][] {
 export function registerResources(server: McpServer, ctx: ToolContext): void {
   server.registerResource("capabilities", "imagegen://capabilities", {
     title: "Image compatibility capabilities (offline)", description: "Static capability profile; does not promise access or probe credentials.", mimeType: "application/json",
-  }, async (uri) => ({ contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(CAPABILITIES, null, 2) }] }));
+  }, async (uri) => ({ contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(capabilitiesFor(ctx.images.capabilities), null, 2) }] }));
 
   server.registerResource(
     "history",
@@ -54,7 +55,7 @@ export function registerResources(server: McpServer, ctx: ToolContext): void {
         })),
       }),
     }),
-    { title: "Generated image", description: "A previously saved image, by id (see imagegen://history).", mimeType: "image/png" },
+    { title: "Generated image", description: "A verified saved image by id (see imagegen://history). Large assets return a static JPEG preview; animation remains intact on disk." },
     async (uri, variables): Promise<ReadResourceResult> => {
       const id = String(variables.id ?? "");
       let resolved;

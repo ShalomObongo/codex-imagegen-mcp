@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+- Provider-neutral native GIF animation request and result pipeline, gated per operation by explicit adapter capabilities. Supports 2–16 frames and 20–2000 ms requested frame timing, defaults 9/200, one animation per call; tested against a synthetic offline adapter only. The bundled legacy provider remains GIF-disabled and rejects requests before network access. No new live provider, paid fallback or flag override; issue #16 remains open.
+- Dependency-free bounded GIF decoder validates actual LZW raster data, transparency, disposal, interlace, frame delays, loop marker and dimensions. Preserve original GIF bytes, SHA-256, scoped history and verified animation metadata; previews are static first frames.
+
+### Changed
+- Inline artifact resources limit raw blobs to 6 MiB (larger valid assets use static previews without altering originals), to leave room for base64 expansion.
+
+### Fixed
+- Accept the single zero padding byte emitted by FFmpeg at byte-aligned GIF LZW end-of-information, while still validating exact pixel count, end code, block terminator and payload bounds.
+
 ## [0.3.0] - 2026-12-29
 
 ### Security
