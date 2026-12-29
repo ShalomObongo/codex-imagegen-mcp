@@ -83,7 +83,7 @@ Adjustments per tool:
 - **Windows.** `npx` and npm's command shims are `.cmd` files that not every tool can start, so they are wrapped as `cmd /c …`.
 - **GUI apps on macOS and Linux** (Claude Desktop, editors) get absolute paths and a `PATH` that contains Node.
 - **Node itself** is written as a stable symlink such as `/opt/homebrew/bin/node` rather than a versioned path that breaks on upgrade. Per-shell fnm paths are never written, and nvm paths come with a warning.
-- **Global installs pin environment variables.** Several tools pass servers only a few environment variables; Copilot CLI passes just `PATH`. So when `CODEX_HOME`, `XDG_DATA_HOME`, `CODEX_IMAGEGEN_HOME`, `CODEX_IMAGEGEN_OUTPUT_DIR` or `CODEX_IMAGEGEN_CREDENTIALS` are set in your shell, the global entries carry them. Every tool then finds the same sign-in. Project files never carry machine-specific values.
+- **Global installs pin environment variables.** Several tools pass servers only a few environment variables; Copilot CLI passes just `PATH`. So when `CODEX_HOME`, `XDG_DATA_HOME`, `CODEX_IMAGEGEN_HOME`, `CODEX_IMAGEGEN_OUTPUT_DIR`, `CODEX_IMAGEGEN_CREDENTIALS`, `CODEX_IMAGEGEN_NATIVE_ANIMATION` or an absolute `CODEX_IMAGEGEN_CODEX_CLI` are set in your shell, the global entries carry them. This preserves the legacy sign-in location and an explicitly opted-in native CLI route across clients. Only global installs pin these shell settings; project files do not automatically carry machine-specific values.
 
 ## Where the skill goes
 

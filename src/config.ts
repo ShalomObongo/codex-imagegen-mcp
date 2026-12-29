@@ -39,6 +39,10 @@ export interface RuntimeConfig {
   opencodeAuthFile: string;
   requestTimeoutMs: number;
   logLevel: LogLevel;
+  /** Explicit opt-in to the documented first-party native Codex CLI animation harness. */
+  nativeAnimationMode?: string;
+  /** Optional absolute native Codex CLI executable (never a shell command). */
+  nativeCodexExecutable?: string;
   /** Never try to launch a browser (for headless machines / tests). */
   noBrowser: boolean;
 }
@@ -133,6 +137,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConfig 
       : path.join(opencodeDataDir(env), "auth.json"),
     requestTimeoutMs: parsePositiveInt(env.CODEX_IMAGEGEN_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT_MS),
     logLevel: parseLogLevel(env.CODEX_IMAGEGEN_LOG_LEVEL),
+    ...(env.CODEX_IMAGEGEN_NATIVE_ANIMATION?.trim() ? { nativeAnimationMode: env.CODEX_IMAGEGEN_NATIVE_ANIMATION.trim() } : {}),
+    ...(env.CODEX_IMAGEGEN_CODEX_CLI?.trim() ? { nativeCodexExecutable: expandHome(env.CODEX_IMAGEGEN_CODEX_CLI.trim()) } : {}),
     noBrowser: truthy(env.CODEX_IMAGEGEN_NO_BROWSER),
   };
 }

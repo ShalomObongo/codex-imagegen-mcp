@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+- Explicit opt-in native Codex CLI animation adapter (`CODEX_IMAGEGEN_NATIVE_ANIMATION=codex-cli`, optional absolute `CODEX_IMAGEGEN_CODEX_CLI` path). The official Nov 13 Codex changelog documents the per-session GIF feature. Local compatibility discovery exposes GIF controls only when the required installed CLI flags are confirmed; PNG/JPEG continue on the existing legacy path. The new native route has not been exercised with live or mock generation. No direct private GIF endpoint, credentials transfer, or API-key fallback.
+- Bounded, ephemeral native CLI execution with ordinary ChatGPT authentication, isolated still references, scoped native artifact validation, cancellation and no automatic fallback/retry. Accept only a confirmed actual animated GIF; report lossless bytes and real animation metadata through the existing pipeline.
+
 ## [0.3.1] - 2026-12-29
 
 ### Added

@@ -12,8 +12,8 @@ Create a new image from text. The bundled legacy still-image adapter calls `POST
 | `aspect_ratio` | `auto` | `1:1`, `4:5`, `5:4`, `4:3`, `3:4`, `3:2`, `2:3`, `16:9`, `9:16`, `21:9`, `9:21`. Appended to the prompt as an explicit line; the service then picks a matching canvas. |
 | `background` | `auto` | `transparent` requests alpha; verify the actual PNG. `opaque` asks for a filled background; it's a hint, so also describe the backdrop in the prompt, and avoid wording like "the backdrop will be removed". |
 | `n` | `1` | 1-4 variants of the same prompt, run as parallel requests. Each one may consume quota. |
-| `output_path` | library | File (`.png`, `.jpg`, `.jpeg`) or directory. Without it, the image goes to the server's image library, outside the project. |
-| `output_format` | `png` | `jpeg` is converted locally, flattened on white, and cannot be transparent. Inferred from the `output_path` extension. |
+| `output_path` | library | File (`.png`, `.jpg`, `.jpeg`, or `.gif` when native animation is advertised) or directory. Without it, the image goes to the server's image library, outside the project. |
+| `output_format` | `png` | `jpeg` is converted locally, flattened on white, and cannot be transparent. Inferred from the `output_path` extension. `gif` is advertised only for the selected native animation route. |
 | `overwrite` | `false` | When false, an existing file is never replaced; `name-2.png`, `name-3.png`… is used instead. |
 | `include_preview` | `true` | Attaches a downscaled JPEG preview (longest edge 1024 px). Transparent areas are shown as a checkerboard. |
 
@@ -34,7 +34,7 @@ Edit images, or generate with reference images. The bundled legacy still-image a
 
 ## Native animation (provider-dependent, v0.3.1 readiness)
 
-The bundled legacy provider does **not** support GIF generation/editing. Check the offline `imagegen://capabilities` (`native_animation.generate` or `.edit`) and actual operation schema. Legacy schemas omit GIF controls; `.gif` output paths and CLI animation options fail closed before a generation request. No live native GIF-capable provider is included; only offline synthetic adapter tests validate the shared engine. No hidden flags, alternate private routes, or automatic paid fallback.
+The bundled legacy provider does **not** support GIF generation/editing. Check the offline `imagegen://capabilities` (`native_animation.generate` or `.edit`) and actual operation schema. Legacy schemas omit GIF controls; `.gif` output paths and CLI animation options fail closed before a generation request. The optional `CODEX_IMAGEGEN_NATIVE_ANIMATION=codex-cli` route uses the official local CLI and its documented per-session native animation opt-in. Local readiness is shown by `native_cli_animation.status=ready`; that is not a verified service entitlement or live result. The new route has not been generation-tested; v0.3.1 synthetic fixture tests cover the shared engine. The official CLI must already be signed in with ChatGPT; never use the legacy `sign_in` tool to solve a native CLI auth error. No hidden flags, alternate private routes, or automatic paid fallback.
 
 Only with an explicitly capable adapter, request `output_format: "gif"`, a `.gif` destination, or `gif: {}` options. Use `n: 1`; `gif.frame_count` 2–16 (default 9); `gif.frame_duration_ms` 20–2000 ms (default 200, rounded to nearest 10 ms). GIF options cannot be mixed with PNG/JPEG format. For guided animation, edit references must be still images, not GIFs. The CLI recognizes `--gif`, `--format gif`, `--frame-count` and `--frame-duration-ms` but the bundled provider rejects such requests before network access.
 
@@ -93,7 +93,7 @@ Borrowed sign-ins are never refreshed or modified, because refreshing them would
 | content policy | The prompt or output was blocked by OpenAI's safety system | Rephrase within policy, or ask the user. Don't resend the same prompt. |
 | HTTP 403 | The plan or workspace doesn't include Codex image generation (e.g. Free), or the request was blocked | Tell the user; `auth_status` shows the plan. |
 | server error / network / timeout | Transient | Do not automatically repeat; an ambiguous POST may already have consumed quota. Verify first. |
-| invalid input | Bad path, unsupported format (GIF, SVG), too large, too many images | Fix the arguments. |
+| invalid input | Bad path, unsupported format (GIF without ready native route, SVG), too large, too many images | Fix the arguments. |
 
 ## Limits
 - Up to 5 input images, each at most 15 MB; up to 4 variants per call.
