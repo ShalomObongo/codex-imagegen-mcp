@@ -1,6 +1,6 @@
 # imagegen MCP tools reference
 
-The server exposes five tools. Clients add a prefix (`imagegen_generate_image` in opencode, `mcp__imagegen__generate_image` in Claude Code). All paths may be absolute, `~/…`, or relative to the workspace root (the client's MCP root, or the directory the server was started in).
+The server exposes five tools. Check offline `imagegen://capabilities`; legacy third-party access is unverified, and access denial is not a reason to bypass the provider. Clients add a prefix (`imagegen_generate_image` in opencode, `mcp__imagegen__generate_image` in Claude Code). All paths may be absolute, `~/…`, or relative to the workspace root (the client's MCP root, or the directory the server was started in).
 
 ## generate_image
 
@@ -10,14 +10,14 @@ Create a new image from text. Calls `POST /backend-api/codex/images/generations`
 |---|---|---|
 | `prompt` | required | 1-32000 characters. Use the labeled schema from `SKILL.md`. |
 | `aspect_ratio` | `auto` | `1:1`, `4:5`, `5:4`, `4:3`, `3:4`, `3:2`, `2:3`, `16:9`, `9:16`, `21:9`, `9:21`. Appended to the prompt as an explicit line; the service then picks a matching canvas. |
-| `background` | `auto` | `transparent` returns a PNG with real alpha. `opaque` asks for a filled background; it's a hint, so also describe the backdrop in the prompt, and avoid wording like "the backdrop will be removed". |
-| `n` | `1` | 1-4 variants of the same prompt, run as parallel requests. Each one counts against the quota. |
+| `background` | `auto` | `transparent` requests alpha; verify the actual PNG. `opaque` asks for a filled background; it's a hint, so also describe the backdrop in the prompt, and avoid wording like "the backdrop will be removed". |
+| `n` | `1` | 1-4 variants of the same prompt, run as parallel requests. Each one may consume quota. |
 | `output_path` | library | File (`.png`, `.jpg`, `.jpeg`) or directory. Without it, the image goes to the server's image library, outside the project. |
 | `output_format` | `png` | `jpeg` is converted locally, flattened on white, and cannot be transparent. Inferred from the `output_path` extension. |
 | `overwrite` | `false` | When false, an existing file is never replaced; `name-2.png`, `name-3.png`… is used instead. |
 | `include_preview` | `true` | Attaches a downscaled JPEG preview (longest edge 1024 px). Transparent areas are shown as a checkerboard. |
 
-The text result lists each saved file with its dimensions, size, background, and an id such as `img_ab12…`. It also includes the exact prompt sent and any warnings.
+The text result lists each saved file with its dimensions, size, background, and id such as `img_ab12…`. If a generated image was not saved, report it accurately (available preview but no fake path); do not resubmit automatically. It also includes the exact prompt sent and any warnings.
 
 ## edit_image
 
@@ -25,11 +25,12 @@ Edit images, or generate with reference images. Calls `POST /backend-api/codex/i
 
 | Parameter | Notes |
 |---|---|
-| `images` | Required, 1-5 entries: local paths, `file://` URLs, `http(s)://` URLs, or `data:image/…;base64,…`. PNG, JPEG or WebP, up to 15 MB each. |
+| `images` | 1–5 selected local paths or URLs/data URLs. PNG, JPEG or WebP, up to 15 MiB each. |
+| `image_ids` | Alternative 1–5 ordered, verified same-workspace saved artifact IDs. Mutually exclusive with `images`. |
 
-- **Indexing:** `images[0]` is Image 1, the primary edit target. Refer to the others by index in the prompt.
+- **Indexing:** The first item in the chosen array is Image 1, the primary edit target. Refer to the others by index in the prompt.
 - **Inputs:** the input files are never modified.
-- **Iterating:** pass a previous output path as Image 1.
+- **Iterating:** select a previous saved ID or output path as Image 1. Changed or out-of-scope IDs fail closed.
 
 ## remove_background
 
@@ -81,7 +82,7 @@ Borrowed sign-ins are never refreshed or modified, because refreshing them would
 | usage limit (HTTP 429) | ChatGPT image or Codex usage limit reached | Stop. Tell the user when it resets (included in the message). |
 | content policy | The prompt or output was blocked by OpenAI's safety system | Rephrase within policy, or ask the user. Don't resend the same prompt. |
 | HTTP 403 | The plan or workspace doesn't include Codex image generation (e.g. Free), or the request was blocked | Tell the user; `auth_status` shows the plan. |
-| server error / network / timeout | Transient | One retry is reasonable (the server already retries 5xx twice). |
+| server error / network / timeout | Transient | Do not automatically repeat; an ambiguous POST may already have consumed quota. Verify first. |
 | invalid input | Bad path, unsupported format (GIF, SVG), too large, too many images | Fix the arguments. |
 
 ## Limits

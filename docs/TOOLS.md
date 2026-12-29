@@ -4,7 +4,9 @@
 
 # Tools
 
-The server exposes **five tools**, three **resources** and two **prompts**. This page documents every parameter, every result field and every error.
+See [desktop compatibility](DESKTOP-COMPATIBILITY.md) for current scope, the offline `imagegen://capabilities` resource, `image_ids` edits (mutually exclusive with `images`), optional history privacy modes, and saved/unsaved result handling. Legacy backend access is unverified. GIF and additional renderer controls remain unavailable.
+
+The server exposes **five tools**, four resource categories and two **prompts**. Read `imagegen://capabilities` offline before selecting a feature. This page documents every parameter, every result field and every error.
 
 **On this page:** [Choosing a tool](#choosing-a-tool) · [generate_image](#generate_image) · [edit_image](#edit_image) · [remove_background](#remove_background) · [auth_status](#auth_status) · [sign_in](#sign_in) · [Errors](#errors) · [Resources](#resources) · [Prompts](#prompts) · [Progress, timeouts and cancellation](#progress-timeouts-and-cancellation)
 
@@ -56,8 +58,8 @@ Generate a new image from a text prompt. The server calls `POST https://chatgpt.
 |---|---|---|---|
 | `prompt` | string, 1–32 000 chars | required | The image description. Structure it: use case, subject, style, composition, lighting, palette, exact text in quotes, constraints. |
 | `aspect_ratio` | enum | `auto` | `1:1` `4:5` `5:4` `4:3` `3:4` `3:2` `2:3` `16:9` `9:16` `21:9` `9:21`. Appended to the prompt as, for example, `Aspect ratio: 16:9, wide landscape (horizontal) canvas.` |
-| `background` | enum | `auto` | `transparent` returns a PNG with real alpha. `opaque` asks for a filled background. |
-| `n` | int, 1–4 | `1` | Variants of the *same* prompt, sent as concurrent requests. Each counts against the quota. |
+| `background` | enum | `auto` | `transparent` requests a PNG with real alpha; verify the result. `opaque` asks for a filled background. |
+| `n` | int, 1–4 | `1` | Variants of the *same* prompt, sent as concurrent requests. Each may consume quota. |
 | `output_path` | string | image library | A `.png`, `.jpg` or `.jpeg` file, or a directory (existing, or ending in `/`). With `n > 1`, `-1`, `-2`… is inserted before the extension. |
 | `output_format` | `png` · `jpeg` | `png` | JPEG is converted locally, flattened on white, and can't be transparent. It's inferred from the `output_path` extension. |
 | `overwrite` | bool | `false` | When false, an existing file is never replaced; the next free `name-2.png`, `name-3.png`… is used. |
@@ -74,7 +76,7 @@ Generate a new image from a text prompt. The server calls `POST https://chatgpt.
 **The result has three parts:**
 
 1. **Text.** One line per saved file (path, dimensions, format, size, background, id), then any warnings, then guidance for the model.
-2. **Image blocks.** One preview per saved file, when `include_preview` is on.
+2. **Image blocks.** A preview per saved or generated-but-unsaved image when available and `include_preview` is on.
 3. **`structuredContent`**, validated against the declared `outputSchema`:
 
 ```json
@@ -86,11 +88,15 @@ Generate a new image from a text prompt. The server calls `POST https://chatgpt.
   "prompt": "…the exact prompt sent, including the aspect-ratio line…",
   "elapsed_ms": 22834,
   "failures": [],
-  "warnings": []
+  "warnings": [],
+  "unsaved": [],
+  "failure_details": []
 }
 ```
 
-When transparency was requested, each image also carries `transparent: true|false`. It records whether the decoded PNG actually contains non-opaque pixels, which is what the text reports as *alpha verified*.
+For an inspectable PNG, each image can carry `transparent: true|false`. Optional saved-image fields include `sha256`, `request_id`, `generation_id`, `service_size`, `service_quality` and whitelisted `image_metadata`.
+
+An image that could not be saved is listed under `unsaved` with `mime_type`, `bytes`, a reason and optional `request_id`; it has no path and may include a preview. `failure_details` adds structured kind/message and available limit/reset/request identifiers. No alternate path or new generation is used automatically. It records whether the decoded PNG actually contains non-opaque pixels, which is what the text reports as *alpha verified*.
 
 **Partial success:** with `n > 1`, finished variants are saved and returned, and failed ones are listed in `failures`. The call is an error (`isError: true`) only if nothing was produced.
 
@@ -100,11 +106,12 @@ Edit images, or generate using reference images. The server calls `POST https://
 
 | Parameter | Type | Description |
 |---|---|---|
-| `images` | string[], 1–5 | Local paths (absolute, `~/…`, workspace-relative), `file://` URLs, `http(s)://` URLs (downloaded with a 60 s timeout), or `data:image/…;base64,…`. PNG, JPEG or WebP, up to 15 MB each, detected by magic bytes. |
+| `images` | string[], 1–5 | Explicit local paths, HTTPS/HTTP or data URLs. PNG, JPEG or WebP, bounded to 15 MiB each. |
+| `image_ids` | string[], 1–5 | Explicit unchanged saved artifact IDs in the current workspace. Choose exactly one of `images` and `image_ids`. |
 
-- `images[0]` is **Image 1**, the primary edit target. Refer to the inputs by index in the prompt, and spell out what must stay unchanged.
+- The first item in either selected array is **Image 1**, the primary edit target. Refer to the inputs by index in the prompt, and spell out what must stay unchanged.
 - The input files are never modified.
-- To iterate on a result, pass the previous output path as Image 1.
+- To iterate, pass a scoped saved ID or explicitly select the previous path. Replaced/legacy/foreign IDs fail closed. Relative paths cannot escape the workspace or existing symlink containment. Selected absolute paths retain intentional local file semantics.
 
 ```text
 Image 1: add a tiny woven straw hat on top of the cactus, tilted slightly.
@@ -171,8 +178,8 @@ Errors come back as `isError: true` results. The text states both the problem an
 | `usage_limit` | *You've hit your ChatGPT image-generation usage limit (plus plan). It resets in 1h 12m …* → don't retry |
 | `content_policy` | *The request was rejected by OpenAI's safety system: …* → rephrase |
 | `invalid_request` · `invalid_input` · `unsupported` | Bad parameters, paths, formats or sizes → fix the arguments |
-| `server_error` · `network` · `timeout` | Transient. The server already retried 5xx and network errors twice (after 1 s and 3 s), so one more try is reasonable |
-| `blocked` | A Cloudflare challenge → try later or from another network |
+| `server_error` · `network` · `timeout` | A generation POST may have consumed quota. No automatic ambiguous retry by default; verify outcome before retrying. |
+| `blocked` | Service access denied; stop rather than attempting to bypass the restriction. |
 
 The ChatGPT request id (`x-codex-imagegen-request-id`) is appended when available.
 
@@ -180,11 +187,12 @@ The ChatGPT request id (`x-codex-imagegen-request-id`) is appended when availabl
 
 | URI | Type | Content |
 |---|---|---|
-| `imagegen://history` | `application/json` | The 50 most recent saved images, newest first: id, time, tool, path, size, prompt, inputs, request ids |
-| `imagegen://images/{id}` | image blob | The saved file, or a 2048 px JPEG preview if it is larger than 8 MB. The listing shows the 25 most recent. |
+| `imagegen://capabilities` | `application/json` | Offline provider/capability profile; no entitlement check. |
+| `imagegen://history` | `application/json` | Up to 50 visible scoped entries, newest first, subject to history mode. |
+| `imagegen://images/{id}` | image blob | Verified in-scope, unchanged artifact, or bounded preview when too large for an inline blob. Legacy/changed IDs require explicit file selection. |
 | `imagegen://skill/SKILL.md`, `imagegen://skill/references/*.md` | `text/markdown` | The bundled skill, for clients without Agent Skills support |
 
-History is also appended to `$CODEX_IMAGEGEN_HOME/history.jsonl`.
+History is appended to `$CODEX_IMAGEGEN_HOME/history.jsonl` unless off; metadata mode strips prompts/input labels from new writes and reads. These modes do not retroactively erase records or imply provider retention settings.
 
 ## Prompts
 

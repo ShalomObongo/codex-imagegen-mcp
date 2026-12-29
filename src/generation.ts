@@ -1,9 +1,10 @@
 import type { Background, ImagesClient } from "./backend/images-client.js";
 import type { RuntimeConfig } from "./config.js";
-import { MAX_INPUT_IMAGES, MAX_VARIANTS } from "./constants.js";
+import { MAX_INPUT_IMAGE_BYTES, MAX_INPUT_IMAGES, MAX_VARIANTS } from "./constants.js";
 import { ImagegenError, toImagegenError } from "./errors.js";
-import type { History, HistoryTool } from "./history.js";
+import { digest, workspaceId, type History, type HistoryTool } from "./history.js";
 import { decodeImage, encodeJpeg, encodePng, flatten, hasTransparency, imageDimensions, sniffImageMime } from "./images/codec.js";
+import { checkRaster, verifyRelativePath } from "./images/bounds.js";
 import { loadImageRef, type LoadedImage } from "./images/inputs.js";
 import { newImageId, planOutputs, writeImageFile, type OutputFormat } from "./images/output.js";
 import { buildPreview, type Preview } from "./images/preview.js";
@@ -40,6 +41,7 @@ export interface GenerationRequest {
   prompt: string;
   /** Input image references; non-empty => edit endpoint. */
   imageRefs?: readonly string[];
+  imageIds?: readonly string[];
   aspectRatio?: AspectRatio;
   background: Background;
   n: number;
@@ -69,12 +71,23 @@ export interface SavedImage {
   serviceQuality?: string;
   requestId?: string;
   generationId?: string;
+  metadata?: Record<string, string | number | boolean>;
+  sha256?: string;
   elapsedMs: number;
+  preview?: Preview;
+}
+
+export interface UnsavedImage {
+  mimeType: string;
+  bytes: number;
+  requestId?: string;
+  reason: string;
   preview?: Preview;
 }
 
 export interface GenerationResult {
   saved: SavedImage[];
+  unsaved: UnsavedImage[];
   failures: ImagegenError[];
   promptSent: string;
   inputs: LoadedImage[];
@@ -93,7 +106,8 @@ function validate(req: GenerationRequest): void {
   if (!Number.isInteger(req.n) || req.n < 1 || req.n > MAX_VARIANTS) {
     throw new ImagegenError("invalid_input", `n must be an integer between 1 and ${MAX_VARIANTS}.`);
   }
-  const refs = req.imageRefs ?? [];
+  if (req.imageRefs !== undefined && req.imageIds !== undefined) throw new ImagegenError("invalid_input", "Choose images or image_ids, not both.");
+  const refs = req.imageIds ?? req.imageRefs ?? [];
   if (req.tool === "edit_image" && refs.length === 0) throw new ImagegenError("invalid_input", "edit_image needs at least one input image.");
   if (refs.length > MAX_INPUT_IMAGES) throw new ImagegenError("invalid_input", `At most ${MAX_INPUT_IMAGES} input images are supported.`);
   const jpegRequested = req.outputFormat === "jpeg" || /\.jpe?g$/i.test(req.outputPath ?? "");
@@ -103,16 +117,19 @@ function validate(req: GenerationRequest): void {
 }
 
 /** Convert the service's bytes to the requested container, if needed. */
-function encodeFor(bytes: Buffer, format: OutputFormat): { data: Buffer; mimeType: string; warning?: string } {
-  const mime = sniffImageMime(bytes) ?? "image/png";
-  if (format === "png" && mime === "image/png") return { data: bytes, mimeType: mime };
-  if (format === "jpeg" && mime === "image/jpeg") return { data: bytes, mimeType: mime };
+function encodeFor(bytes: Buffer, format: OutputFormat): { data: Buffer; mimeType: string; transparent: boolean } {
+  const mime = sniffImageMime(bytes);
+  if (mime !== "image/png" && mime !== "image/jpeg") throw new ImagegenError("unsupported", "This provider does not support that raster output format.");
+  checkRaster(bytes);
   const img = decodeImage(bytes);
+  const transparent = hasTransparency(img);
+  if (format === "png" && mime === "image/png") return { data: bytes, mimeType: mime, transparent };
+  if (format === "jpeg" && mime === "image/jpeg") return { data: bytes, mimeType: mime, transparent: false };
   if (format === "jpeg") {
-    const flattened = hasTransparency(img) ? flatten(img, [255, 255, 255]) : img;
-    return { data: encodeJpeg(flattened, 92), mimeType: "image/jpeg" };
+    const flattened = transparent ? flatten(img, [255, 255, 255]) : img;
+    return { data: encodeJpeg(flattened, 92), mimeType: "image/jpeg", transparent: false };
   }
-  return { data: encodePng(img), mimeType: "image/png" };
+  return { data: encodePng(img), mimeType: "image/png", transparent };
 }
 
 /**
@@ -122,12 +139,20 @@ function encodeFor(bytes: Buffer, format: OutputFormat): { data: Buffer; mimeTyp
 export async function runGeneration(deps: GenerationDeps, req: GenerationRequest, ctx: GenerationContext): Promise<GenerationResult> {
   validate(req);
   const started = Date.now();
-  const inputs = await Promise.all((req.imageRefs ?? []).map((ref) => loadImageRef(ref, ctx.baseDir, ctx.signal ? { signal: ctx.signal } : {})));
+  const scope = await workspaceId(ctx.baseDir);
+  const inputs = req.imageIds?.length
+    ? await Promise.all(req.imageIds.map(async (id) => {
+        const { entry, bytes } = await deps.history.resolveArtifact(id, ctx.baseDir, deps.config.outputDir, MAX_INPUT_IMAGE_BYTES);
+        const img = await loadImageRef(`data:${entry.mime_type};base64,${bytes.toString("base64")}`, ctx.baseDir);
+        img.label = `artifact ${id}`;
+        return img;
+      }))
+    : await Promise.all((req.imageRefs ?? []).map((ref) => loadImageRef(ref, ctx.baseDir, ctx.signal ? { signal: ctx.signal } : {})));
   const promptSent = applyAspectRatio(req.prompt, req.aspectRatio);
   const planOptions: Parameters<typeof planOutputs>[0] = {
     baseDir: ctx.baseDir,
     defaultDir: deps.config.outputDir,
-    label: req.prompt,
+    label: deps.config.historyMode === "full" ? req.prompt : "image",
     count: req.n,
   };
   if (req.outputPath) planOptions.outputPath = req.outputPath;
@@ -136,6 +161,7 @@ export async function runGeneration(deps: GenerationDeps, req: GenerationRequest
 
   const warnings: string[] = [];
   const saved: SavedImage[] = [];
+  const unsaved: UnsavedImage[] = [];
   const failures: ImagegenError[] = [];
   let completed = 0;
 
@@ -149,13 +175,31 @@ export async function runGeneration(deps: GenerationDeps, req: GenerationRequest
           requestOptions,
         );
         const encoded = encodeFor(created.bytes, plan.format);
-        const finalPath = await writeImageFile(plan.path, encoded.data, req.overwrite);
+        let finalPath: string;
+        try {
+          if (req.outputPath) await verifyRelativePath(ctx.baseDir, req.outputPath.trim(), plan.path);
+          finalPath = await writeImageFile(plan.path, encoded.data, req.overwrite);
+        } catch (err) {
+          // Generation already happened; never automatically re-submit or relocate an unauthorized write.
+          const item: UnsavedImage = { mimeType: encoded.mimeType, bytes: encoded.data.length, reason: "Image generated but could not be saved to the selected destination. No alternate file was written." };
+          if (created.requestId) item.requestId = created.requestId;
+          if (req.preview) {
+            try {
+              const p = buildPreview(encoded.data);
+              if (p) item.preview = p;
+            } catch { /* do not resubmit */ }
+          }
+          unsaved[index] = item;
+          deps.logger.warn("image not saved", { code: (err as NodeJS.ErrnoException).code });
+          return;
+        }
         const image: SavedImage = {
           id: newImageId(),
           path: finalPath,
           mimeType: encoded.mimeType,
           bytes: encoded.data.length,
           elapsedMs: created.elapsedMs,
+          sha256: digest(encoded.data),
         };
         const dims = imageDimensions(encoded.data);
         if (dims) {
@@ -167,13 +211,10 @@ export async function runGeneration(deps: GenerationDeps, req: GenerationRequest
         if (created.quality) image.serviceQuality = created.quality;
         if (created.requestId) image.requestId = created.requestId;
         if (created.generationId) image.generationId = created.generationId;
-        if (req.background === "transparent") {
-          try {
-            image.transparent = hasTransparency(decodeImage(encoded.data));
-          } catch {
-            /* leave undefined */
-          }
-          if (image.transparent === false) {
+        if (created.metadata) image.metadata = created.metadata;
+        if (encoded.mimeType === "image/png") {
+          image.transparent = encoded.transparent;
+          if (req.background === "transparent" && image.transparent === false) {
             warnings.push(
               `${finalPath} came back fully opaque although a transparent background was requested. Try again, or generate on a flat solid-color backdrop and use remove_background.`,
             );
@@ -198,11 +239,15 @@ export async function runGeneration(deps: GenerationDeps, req: GenerationRequest
           prompt: promptSent,
           elapsed_ms: created.elapsedMs,
           credential_source: created.credentialSource,
+          workspace_id: scope,
+          sha256: digest(encoded.data),
         };
         if (image.width !== undefined) entry.width = image.width;
         if (image.height !== undefined) entry.height = image.height;
         if (inputs.length > 0) entry.inputs = inputs.map((i) => i.label);
         if (image.background) entry.background = image.background;
+        if (image.transparent !== undefined) entry.transparent = image.transparent;
+        if (image.metadata) entry.image_metadata = image.metadata;
         if (image.serviceSize) entry.service_size = image.serviceSize;
         if (image.serviceQuality) entry.service_quality = image.serviceQuality;
         if (image.requestId) entry.request_id = image.requestId;
@@ -219,6 +264,7 @@ export async function runGeneration(deps: GenerationDeps, req: GenerationRequest
 
   return {
     saved: saved.filter(Boolean),
+    unsaved: unsaved.filter(Boolean),
     failures: failures.filter(Boolean),
     promptSent,
     inputs,

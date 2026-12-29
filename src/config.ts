@@ -12,6 +12,7 @@ import {
 import type { LogLevel } from "./log.js";
 
 export type CredentialSource = "own" | "codex" | "opencode";
+export type HistoryMode = "full" | "metadata" | "off";
 export type CredentialMode = "auto" | CredentialSource;
 
 /** Everything the server/CLI needs, resolved once from the environment. */
@@ -21,6 +22,7 @@ export interface RuntimeConfig {
   authFile: string;
   lockFile: string;
   historyFile: string;
+  historyMode: HistoryMode;
   logFile: string;
   /** Where images are saved when the caller does not pass an output path. */
   outputDir: string;
@@ -113,6 +115,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConfig 
     authFile: path.join(home, "auth.json"),
     lockFile: path.join(home, "auth.lock"),
     historyFile: path.join(home, "history.jsonl"),
+    historyMode: env.CODEX_IMAGEGEN_HISTORY === "off" || env.CODEX_IMAGEGEN_HISTORY === "metadata" ? env.CODEX_IMAGEGEN_HISTORY : "full",
     logFile: path.join(home, "server.log"),
     outputDir: env.CODEX_IMAGEGEN_OUTPUT_DIR?.trim()
       ? path.resolve(expandHome(env.CODEX_IMAGEGEN_OUTPUT_DIR.trim()))

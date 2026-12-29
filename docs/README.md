@@ -4,7 +4,7 @@
 
 # Documentation
 
-codex-imagegen-mcp puts the image generation of OpenAI Codex into any MCP client, running on your ChatGPT plan. These pages cover how to use it, how it signs in, where it plugs in, and how it works.
+codex-imagegen-mcp is a desktop-inspired MCP image workflow with unverified legacy provider access. These pages cover how to use it, how it signs in, where it plugs in, and how it works.
 
 <table>
   <tr>
@@ -42,6 +42,8 @@ codex-imagegen-mcp puts the image generation of OpenAI Codex into any MCP client
     </td>
   </tr>
 </table>
+
+Read [desktop compatibility and migration](DESKTOP-COMPATIBILITY.md) for the 0.3 changes, provider limits, image artifact IDs and history controls.
 
 ## Where to start
 

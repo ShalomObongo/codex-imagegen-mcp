@@ -20,7 +20,7 @@ beforeEach(() => {
   mock.state.imageQueue.length = 0;
 });
 
-async function setup() {
+async function setup(maxRetries?: number) {
   const root = await tempDir();
   const config = testConfig(root, mock);
   const tokens = mock.issue({ accountId: "acct-hdr" });
@@ -34,6 +34,7 @@ async function setup() {
     timeoutMs: 10_000,
     logger: silentLogger,
     retryDelaysMs: [5, 5],
+    ...(maxRetries !== undefined ? { maxRetries } : {}),
   });
   return { config, tokens, client };
 }
@@ -75,12 +76,36 @@ describe("images client", () => {
     assert.equal(mock.requestsTo("/backend-api/codex/images/generations").length, 2);
   });
 
-  test("5xx is retried, then succeeds", async () => {
-    const { client } = await setup();
+  test("5xx is retried only with explicit opt-in", async () => {
+    const { client } = await setup(2);
     mock.state.imageQueue.push({ status: 502, body: { error: { message: "bad gateway" } } }, { status: 500, body: {} });
     const img = await client.createImage({ prompt: "x", background: "auto" });
     assert.ok(img.bytes.length > 0);
     assert.equal(mock.requestsTo("/backend-api/codex/images/generations").length, 3);
+  });
+
+  test("ambiguous generation 5xx is not automatically repeated by default", async () => {
+    const { client } = await setup();
+    mock.state.imageQueue.push({ status: 502, body: { error: { message: "bad gateway" } } });
+    await assert.rejects(client.createImage({ prompt: "x", background: "auto" }));
+    assert.equal(mock.requestsTo("/backend-api/codex/images/generations").length, 1);
+  });
+
+  test("accepts only recognized raster output and whitelisted bounded image metadata", async () => {
+    const { client } = await setup();
+    mock.state.imageQueue.push({ status: 200, body: { data: [{ b64_json: testPng().toString("base64"), image_metadata: { model: "synthetic", width: 64, quality: "x".repeat(129), private: { secret: "must-not-return" } } }] } });
+    assert.deepEqual((await client.createImage({ prompt: "x", background: "auto" })).metadata, { model: "synthetic", width: 64 });
+    mock.state.imageQueue.push({ status: 200, body: { data: [{ b64_json: Buffer.from("GIF89a", "ascii").toString("base64") }] } });
+    await assert.rejects(client.createImage({ prompt: "x", background: "auto" }), /Unsupported image response format/);
+  });
+
+  test("premium usage limit uses the corresponding active window and never retries", async () => {
+    const { client } = await setup();
+    const reset = Math.floor(Date.now() / 1000) + 600;
+    mock.state.imageQueue.push({ status: 429, body: { error: { type: "usage_limit_reached", limit_id: "imagegen_premium" } },
+      headers: { "x-codex-active-limit": "imagegen_premium", "x-imagegen-premium-primary-used-percent": "100", "x-imagegen-premium-primary-reset-at": String(reset), "x-codex-primary-used-percent": "100", "x-codex-primary-reset-at": String(reset + 8000) } });
+    await assert.rejects(client.createImage({ prompt: "x", background: "auto" }), (e: unknown) => e instanceof ImagegenError && e.details.limitId === "imagegen_premium" && e.details.resetsAt === reset);
+    assert.equal(mock.requestsTo("/backend-api/codex/images/generations").length, 1);
   });
 
   test("usage_limit_reached maps to usage_limit with the reset time and is not retried", async () => {

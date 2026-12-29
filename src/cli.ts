@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs, type ParseArgsConfig } from "node:util";
+import { CAPABILITIES } from "./backend/capabilities.js";
 import type { Background } from "./backend/images-client.js";
 import { loadConfig } from "./config.js";
 import { DEFAULT_SERVER_NAME, PACKAGE_NAME, VERSION } from "./constants.js";
@@ -21,7 +22,7 @@ import { formatBytes, formatSeconds } from "./util/format.js";
 import { cliInvocation, serverCommand } from "./util/invocation.js";
 
 const HELP = `${PACKAGE_NAME} ${VERSION}
-OpenAI Codex's image generation (gpt-image via your ChatGPT plan, no API key) as an MCP server
+Legacy Codex image compatibility (third-party access unverified; no paid fallback) as an MCP server
 + Agent Skill for opencode, Claude Code, Codex, Cursor, VS Code, Gemini CLI and 20 more tools.
 
 Usage: ${PACKAGE_NAME} <command> [options]
@@ -37,6 +38,7 @@ Setup
   uninstall [tool…]         Remove it again; no names: choose interactively
       --all  --project  --keep-skill  --name <server>  --dry-run  --json  --force
   config <tool>             Print the config to add by hand (--project, --launch, --command)
+  capabilities              Offline compatibility profile (no credential or network checks)
   doctor                    Diagnose Node, credentials, backend reachability and installed tools
 
 Account
@@ -50,6 +52,7 @@ Images (terminal use; the same engine as the MCP tools)
   generate <prompt…>        Generate an image; with --image it edits/uses references
       -o, --out <path>      file or directory (default: ~/.local/share/${PACKAGE_NAME}/images)
       -i, --image <ref>     input image path/URL (repeatable, max 5)
+      --image-id <id>       scoped saved artifact ID (repeatable, instead of --image)
       -a, --aspect <ratio>  ${ASPECT_RATIOS.join(", ")}
       -b, --background <auto|transparent|opaque>   -n <1-4>   --format <png|jpeg>   --overwrite   --json
   remove-bg <input>         Remove a flat background locally (chroma key) -> transparent PNG
@@ -60,7 +63,7 @@ Server
   serve                     Run the MCP server on stdio (this is what MCP clients launch)
 
 Environment: CODEX_IMAGEGEN_HOME, CODEX_IMAGEGEN_OUTPUT_DIR, CODEX_IMAGEGEN_CREDENTIALS
-(auto|own|codex|opencode), CODEX_IMAGEGEN_TIMEOUT_MS, CODEX_IMAGEGEN_LOG_LEVEL, CODEX_HOME.
+(auto|own|codex|opencode), CODEX_IMAGEGEN_TIMEOUT_MS, CODEX_IMAGEGEN_LOG_LEVEL, CODEX_IMAGEGEN_HISTORY (full|metadata|off), CODEX_HOME.
 Docs: README.md and docs/ in the package.`;
 
 function out(line = ""): void {
@@ -144,6 +147,7 @@ async function cmdGenerate(args: string[]): Promise<void> {
     {
       out: { type: "string", short: "o" },
       image: { type: "string", short: "i", multiple: true },
+      "image-id": { type: "string", multiple: true },
       aspect: { type: "string", short: "a" },
       background: { type: "string", short: "b" },
       n: { type: "string", short: "n" },
@@ -161,8 +165,10 @@ async function cmdGenerate(args: string[]): Promise<void> {
   if (!["auto", "transparent", "opaque"].includes(background)) fail("--background must be auto, transparent or opaque.", 2);
   if (values.format && !["png", "jpeg"].includes(values.format)) fail("--format must be png or jpeg.", 2);
   const images = values.image ?? [];
+  const ids = values["image-id"] ?? [];
+  if (images.length && ids.length) fail("Choose --image or --image-id, not both.", 2);
   const req: GenerationRequest = {
-    tool: images.length > 0 ? "edit_image" : "generate_image",
+    tool: images.length + ids.length > 0 ? "edit_image" : "generate_image",
     prompt,
     aspectRatio: aspect as AspectRatio,
     background: background as Background,
@@ -171,6 +177,7 @@ async function cmdGenerate(args: string[]): Promise<void> {
     preview: false,
   };
   if (images.length > 0) req.imageRefs = images;
+  if (ids.length > 0) req.imageIds = ids;
   if (values.out) req.outputPath = values.out;
   if (values.format) req.outputFormat = values.format as OutputFormat;
   const deps = cliDeps();
@@ -182,11 +189,12 @@ async function cmdGenerate(args: string[]): Promise<void> {
     onProgress: (m) => (values.json ? undefined : process.stderr.write(`${m}\n`)),
   });
   if (values.json) {
-    out(JSON.stringify({ ...result, saved: result.saved.map(({ preview: _p, ...s }) => s), failures: result.failures.map((f) => ({ kind: f.kind, message: f.message })) }, null, 2));
+    out(JSON.stringify({ ...result, inputs: result.inputs.map(({ label, path, width, height, mimeType }) => ({ label, path, width, height, mimeType })), saved: result.saved.map(({ preview: _p, ...s }) => s), unsaved: result.unsaved.map(({ preview: _p, ...u }) => u), failures: result.failures.map((f) => ({ kind: f.kind, message: f.message, details: f.details })) }, null, 2));
   } else {
     for (const s of result.saved) {
       out(`✓ ${s.path}  (${s.width ?? "?"}×${s.height ?? "?"}, ${formatBytes(s.bytes)}, ${s.transparent === true || s.background === "transparent" ? "transparent" : "opaque"}, ${formatSeconds(s.elapsedMs)})`);
     }
+    for (const u of result.unsaved) process.stderr.write(`Warning: ${u.reason}\n`);
     for (const w of result.warnings) process.stderr.write(`Warning: ${w}\n`);
     for (const f of result.failures) process.stderr.write(`✗ ${describeError(f)}\n`);
   }
@@ -312,6 +320,9 @@ async function main(argv: string[]): Promise<void> {
       return runCommand(uninstallCommand, rest);
     case "config":
       return runCommand(configCommand, rest);
+    case "capabilities":
+      out(JSON.stringify(CAPABILITIES, null, 2));
+      return;
     case "doctor":
       return cmdDoctor(rest);
     case "help":

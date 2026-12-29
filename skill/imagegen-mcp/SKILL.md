@@ -1,7 +1,9 @@
 ---
 name: imagegen-mcp
-description: Generate or edit raster images (photos, illustrations, textures, sprites, icons, product shots, mockups, transparent cutouts) with the imagegen MCP tools, which use the user's ChatGPT plan through the same image service as OpenAI Codex's built-in image tool — no API key. Use when the task benefits from an AI-created bitmap, when transforming an existing image, or when deriving variants from reference images. Do not use when the result is better made as SVG/vector/HTML/CSS/canvas code or by extending an existing icon or logo system in the repo.
+description: Generate or edit raster images (photos, illustrations, textures, sprites, icons, product shots, mockups, transparent cutouts) with the imagegen MCP tools, through a legacy Codex compatibility integration (third-party access unverified; no paid API fallback). Use when the task benefits from an AI-created bitmap, when transforming an existing image, or when deriving variants from reference images. Do not use when the result is better made as SVG/vector/HTML/CSS/canvas code or by extending an existing icon or logo system in the repo.
 ---
+
+**Compatibility:** read `imagegen://capabilities` before assuming image options or access. Choose explicit `images` or `image_ids` (not both) for edits. GIF/new model selection is unavailable. Do not bypass an access denial, and do not repeat an ambiguous failed generation automatically.
 
 # Image Generation Skill (imagegen MCP)
 
@@ -75,12 +77,12 @@ Assume a new image unless the user clearly asks to change an existing one.
 5. Pick `aspect_ratio` from the intended use (hero/banner 16:9 or 21:9, phone wallpaper/story 9:16, social post 1:1 or 4:5, poster 2:3, product/thumbnail 1:1…) and `background` (`transparent` for sprites, icons, stickers, logos, cutouts).
 6. Call the tool. Generation usually takes 15-60 s.
 7. Inspect the attached preview: subject, style, composition, text accuracy, invariants, avoid-list. Transparent regions appear as a checkerboard.
-8. If something is off, iterate with **one targeted change**, repeating the invariants. For edits of a previous result, pass the previous output path as Image 1.
+8. If something is off, iterate with **one targeted change**, repeating the invariants. For edits of a previous result, pass its verified scoped ID using `image_ids` or explicitly select the previous path as Image 1.
 9. Persist project-bound finals in the workspace, update the code that references them, and report the path(s) and the final prompt(s).
 
 ## Transparent images
 - Ask for it directly: `background: "transparent"`, plus a prompt that isolates the subject (e.g. "isolated subject, clean edges, no backdrop, no shadow on the ground").
-- The PNG keeps real alpha; keep it (don't flatten or convert to JPEG).
+- If alpha is verified, keep the PNG (do not flatten or convert it to JPEG).
 - If a result comes back opaque, or a cutout needs cleanup:
   1. Generate the subject on a perfectly flat, uniform key color that does not appear in the subject: `#00ff00` for most subjects, `#ff00ff` for green subjects. Use no gradient, no shadow, no texture, no floor. Say this explicitly in the prompt.
   2. Run `remove_background` on it (the key color is auto-detected from the border, or pass `key_color`). Tune with `edge_contract: 1` if a thin fringe remains, or a small `edge_feather` for softer edges.

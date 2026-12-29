@@ -89,10 +89,10 @@ export function describeError(err: ImagegenError): string {
     case "server_error":
     case "network":
     case "timeout":
-      lines.push("This is usually transient; retrying once is reasonable.");
+      lines.push("This may be transient, but a generation request may already have consumed quota. Verify the outcome before choosing to retry.");
       break;
     case "blocked":
-      lines.push("Try again later, from another network, or sign in to chatgpt.com in a browser once.");
+      lines.push("Stop if access is denied; do not attempt to bypass the service restriction.");
       break;
     default:
       break;

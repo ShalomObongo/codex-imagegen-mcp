@@ -86,6 +86,8 @@ export function imageDimensions(b: Uint8Array): { width: number; height: number 
 
 export function decodeImage(bytes: Uint8Array): RgbaImage {
   const mime = sniffImageMime(bytes);
+  const dims = imageDimensions(bytes);
+  if (!dims || dims.width < 1 || dims.height < 1 || dims.width * dims.height > 24_000_000 || Math.max(dims.width, dims.height) > 16_384) throw new ImagegenError("invalid_input", "Invalid or oversized raster image.");
   const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   try {
     if (mime === "image/png") {
@@ -93,7 +95,7 @@ export function decodeImage(bytes: Uint8Array): RgbaImage {
       return { width: png.width, height: png.height, data: new Uint8Array(png.data.buffer, png.data.byteOffset, png.data.byteLength) };
     }
     if (mime === "image/jpeg") {
-      const img = jpeg.decode(buf, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 1024, maxResolutionInMP: 150 });
+      const img = jpeg.decode(buf, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 256, maxResolutionInMP: 24 });
       return { width: img.width, height: img.height, data: img.data };
     }
   } catch (err) {

@@ -1,3 +1,5 @@
+import { ImagegenError } from "../errors.js";
+
 /** Promise-based sleep that rejects with the signal's reason when aborted. */
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -30,12 +32,41 @@ export interface ResponseBody {
   json: unknown;
 }
 
+/** Bound the actual streamed bytes, even if Content-Length is absent or false. */
+export async function readResponseBytes(res: Response, max: number): Promise<Buffer> {
+  const declared = Number(res.headers.get("content-length") ?? "0");
+  if (declared > max) {
+    await res.body?.cancel().catch(() => undefined);
+    throw new ImagegenError("invalid_input", "Response exceeds the byte limit.");
+  }
+  if (!res.body) return Buffer.alloc(0);
+  const reader = res.body.getReader();
+  const chunks: Buffer[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) {
+        await reader.cancel().catch(() => undefined);
+        throw new ImagegenError("invalid_input", "Response exceeds the byte limit.");
+      }
+      chunks.push(Buffer.from(value));
+    }
+    return Buffer.concat(chunks, size);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 /** Read a response body once, parsing JSON when possible (never throws on bad JSON). */
-export async function readBody(res: Response): Promise<ResponseBody> {
+export async function readBody(res: Response, maxBytes?: number): Promise<ResponseBody> {
   let text = "";
   try {
-    text = await res.text();
-  } catch {
+    text = maxBytes === undefined ? await res.text() : (await readResponseBytes(res, maxBytes)).toString("utf8");
+  } catch (err) {
+    if (maxBytes !== undefined) throw err;
     return { text: "", json: undefined };
   }
   let json: unknown;

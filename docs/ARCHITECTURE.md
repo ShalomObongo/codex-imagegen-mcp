@@ -108,11 +108,12 @@ Each variant is saved **as soon as it arrives**, so partial success is kept even
 
 ## Design decisions
 
-- **ChatGPT sign-in only, no API key.** The goal is to use the subscription people already pay for, exactly like Codex. The Platform API needs separate billing and is deliberately out of scope.
-- **The same request as Codex.** Endpoints, body and auth match `codex-rs` byte for byte, so the server behaves like Codex and inherits OpenAI's server-side model upgrades.
+- **Legacy compatibility only.** Native desktop behavior is not a third-party access contract. The public Images API is a separate billed surface, not part of this package. Read the [compatibility profile](DESKTOP-COMPATIBILITY.md).
+- **Capability honesty.** The portable profile cites the desktop baseline and labels legacy access unverified, with no new renderer switches or auto-paid fallback.
 - **Borrowing is read-only.** Refresh tokens are single-use, so a second refresher would sign the owning app out. Borrowed tokens are used until they expire, and are never refreshed or written.
 - **Refresh is lock-serialized.** Clients spawn several server processes (opencode runs one per project). A lock file plus a re-read under the lock means exactly one refresh per rotation.
-- **Honest parameters.** The service ignores model, size, quality, count and format, so the tools don't pretend otherwise. `aspect_ratio` is a prompt line, which the service measurably honors; `n` is fan-out; JPEG is a local conversion.
+- **Honest parameters.** Aspect ratio is a prompt hint, variants are independent requests, and JPEG is locally converted where needed. No exact model, size or quality guarantees.
+- **Scoped artifacts.** Saved image IDs use workspace identity and SHA-256; relative file references honor workspace boundaries. History supports full, metadata and off. Save-denied results keep available previews without re-submission.
 - **Previews, not full images, in tool results.** A 1024 px JPEG goes to the model and the full-resolution file goes to disk. That keeps results far below the MCP SDK's 10 MB stdio limit and clients' attachment limits (opencode: 5 MiB, 2000 px), while still letting the model check its work.
 - **No `resource_link` content.** Older clients reject unknown content types, and opencode drops them. Paths go in text and `structuredContent` instead.
 - **Constraints repeated in descriptions.** opencode strips `min`, `max` and `default` from JSON Schemas for OpenAI models, so every limit is also written in the parameter description.

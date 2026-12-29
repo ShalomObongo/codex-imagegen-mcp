@@ -1,8 +1,9 @@
-import fs from "node:fs/promises";
 import path from "node:path";
 import { expandHome } from "./config.js";
 import { ImagegenError } from "./errors.js";
-import type { History } from "./history.js";
+import { MAX_INPUT_IMAGE_BYTES } from "./constants.js";
+import { readFileBounded, verifyRelativePath } from "./images/bounds.js";
+import { digest, workspaceId, type History } from "./history.js";
 import { removeChromaKey, parseHexColor, toHexColor, type ChromaKeyOptions } from "./images/chroma.js";
 import { decodeImage, encodePng, type Rgb } from "./images/codec.js";
 import { newImageId, writeImageFile } from "./images/output.js";
@@ -47,8 +48,10 @@ export async function runRemoveBackground(
   const inputPath = path.resolve(ctx.baseDir, expandHome(req.inputPath.trim()));
   let bytes: Buffer;
   try {
-    bytes = await fs.readFile(inputPath);
-  } catch {
+    await verifyRelativePath(ctx.baseDir, req.inputPath.trim(), inputPath);
+    bytes = await readFileBounded(inputPath, MAX_INPUT_IMAGE_BYTES);
+  } catch (err) {
+    if (err instanceof ImagegenError) throw err;
     throw new ImagegenError("invalid_input", `Input image not found: ${inputPath}`);
   }
   const image = decodeImage(bytes);
@@ -56,6 +59,7 @@ export async function runRemoveBackground(
   let outputPath: string;
   if (req.outputPath?.trim()) {
     outputPath = path.resolve(ctx.baseDir, expandHome(req.outputPath.trim()));
+    await verifyRelativePath(ctx.baseDir, req.outputPath.trim(), outputPath);
     if (path.extname(outputPath).toLowerCase() !== ".png") {
       throw new ImagegenError("invalid_input", "output_path must end in .png so the alpha channel is preserved.");
     }
@@ -82,6 +86,7 @@ export async function runRemoveBackground(
 
   const result = removeChromaKey(image, options);
   const png = encodePng(result.image);
+  if (req.outputPath?.trim()) await verifyRelativePath(ctx.baseDir, req.outputPath.trim(), outputPath);
   const finalPath = await writeImageFile(outputPath, png, req.overwrite);
   const warnings: string[] = [];
   const transparentPercent = (100 * result.transparent) / result.total;
@@ -124,6 +129,9 @@ export async function runRemoveBackground(
       height: out.height,
       inputs: [inputPath],
       background: "transparent",
+      workspace_id: await workspaceId(ctx.baseDir),
+      sha256: digest(png),
+      transparent: result.transparent > 0 || result.partial > 0,
     })
     .catch((err: unknown) => deps.logger.warn("history append failed", { message: String(err) }));
   return out;

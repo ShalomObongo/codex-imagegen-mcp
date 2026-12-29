@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Security
+- Stage reviewed compatible transitive dependency security updates (including Hono and body-parser).
+- Bound image transfer size and decoded dimensions; scope and verify artifact IDs; avoid overwriting linked file contents and avoid persisting remote URLs in history labels.
+- Retry bounded lock sharing violations without entering a protected section unless the lock is acquired.
+
+### Added
+- Installed desktop compatibility profile via offline CLI and MCP resource, explicit ordered artifact-ID edits, structured service metadata, unsaved-result previews and history privacy settings.
+
+### Changed
+- Update the pinned setup-node action to 7.2.0, subject to the same full release CI gates.
+- Legacy provider availability is explicitly unverified; no separately billed fallback, experimental flags or new backend authentication. Default generation retries stop after ambiguous network/server failures. Older history IDs need explicit file selection.
+
 ## [0.2.3] - 2026-10-22
 
 ### Changed
