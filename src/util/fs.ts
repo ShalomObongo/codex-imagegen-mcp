@@ -81,33 +81,57 @@ export async function withFileLock<T>(lockPath: string, fn: () => Promise<T>, op
   const staleMs = options.staleMs ?? 60_000;
   const deadline = Date.now() + timeoutMs;
   await ensureDir(path.dirname(lockPath));
+  async function waitForLock(cause?: unknown): Promise<void> {
+    if (Date.now() >= deadline) {
+      throw new ImagegenError("internal", `Timed out waiting for the credentials lock (${lockPath}). Verify no other process is signing in before removing an abandoned lock.`, cause instanceof Error ? { cause } : {});
+    }
+    await sleep(Math.min(40 + Math.floor(Math.random() * 80), Math.max(1, deadline - Date.now())));
+  }
   for (;;) {
+    let handle;
     try {
-      const handle = await fs.open(lockPath, "wx", 0o600);
-      try {
-        await handle.writeFile(JSON.stringify({ pid: process.pid, at: Date.now() }));
-      } finally {
-        await handle.close();
-      }
-      break;
+      handle = await fs.open(lockPath, "wx", 0o600);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-      const stat = await fs.stat(lockPath).catch(() => undefined);
-      if (!stat) continue;
-      let stale = Date.now() - stat.mtimeMs > staleMs;
-      if (!stale) {
-        const owner = (await readJsonFile(lockPath).catch(() => undefined)) as { pid?: unknown } | undefined;
-        if (typeof owner?.pid === "number" && !isPidAlive(owner.pid)) stale = true;
-      }
-      if (stale) {
-        await fs.rm(lockPath, { force: true });
+      const code = (err as NodeJS.ErrnoException).code;
+      // Windows may surface a transient sharing/deletion race as EPERM or EBUSY
+      // instead of EEXIST. Never interpret these as ownership or remove a lock.
+      // Retrying is bounded, so an actual permission problem fails closed.
+      if (code === "EPERM" || code === "EBUSY") {
+        await waitForLock(err);
         continue;
       }
-      if (Date.now() > deadline) {
-        throw new ImagegenError("internal", `Timed out waiting for the credentials lock (${lockPath}). If no other process is signing in, delete that file.`);
+      if (code !== "EEXIST") throw err;
+      const stat = await fs.stat(lockPath).catch(() => undefined);
+      if (!stat) {
+        await waitForLock(err);
+        continue;
       }
-      await sleep(40 + Math.floor(Math.random() * 80));
+      const owner = (await readJsonFile(lockPath).catch(() => undefined)) as { pid?: unknown } | undefined;
+      // An old timestamp does not make an existing live owner stale.
+      const stale = typeof owner?.pid === "number" ? !isPidAlive(owner.pid) : Date.now() - stat.mtimeMs > staleMs;
+      if (stale) {
+        // Check identity again so a release/reacquisition is less likely to be mistaken
+        // for the obsolete lock. The existing on-disk lock convention stays compatible.
+        const current = await fs.stat(lockPath).catch(() => undefined);
+        if (current && current.ino === stat.ino && current.mtimeMs === stat.mtimeMs) {
+          await fs.rm(lockPath, { force: true }).catch((removeErr: unknown) => {
+            const removeCode = (removeErr as NodeJS.ErrnoException).code;
+            if (removeCode !== "EPERM" && removeCode !== "EBUSY") throw removeErr;
+          });
+        }
+      }
+      await waitForLock(err);
+      continue;
     }
+    try {
+      await handle.writeFile(JSON.stringify({ pid: process.pid, at: Date.now() }));
+      await handle.close();
+    } catch (err) {
+      await handle.close().catch(() => undefined);
+      await fs.rm(lockPath, { force: true }).catch(() => undefined);
+      throw err;
+    }
+    break;
   }
   try {
     return await fn();
