@@ -12,8 +12,8 @@ The server exposes **five tools**, four resource categories and two **prompts**.
 
 | Tool | Purpose | Network | Quota |
 |---|---|---|---|
-| [`generate_image`](#generate_image) | A new image from a text prompt | ChatGPT | 1 image per variant |
-| [`edit_image`](#edit_image) | Edit images, or generate guided by 1–5 references | ChatGPT | 1 image per variant |
+| [`generate_image`](#generate_image) | A new still image; [native GIF animation](#native-gif-animation-provider-dependent) with a capable adapter | ChatGPT (bundled provider) | 1 image per variant (still images) |
+| [`edit_image`](#edit_image) | Edit images, or guide a new image/animation using 1–5 still references; animation requires a capable adapter | ChatGPT (bundled provider) | 1 image per variant (still images) |
 | [`remove_background`](#remove_background) | Key out a flat, solid-colour backdrop | none | none |
 | [`auth_status`](#auth_status) | Sign-in, plan, credential source, usage windows | ChatGPT (usage only) | none |
 | [`sign_in`](#sign_in) | Start a ChatGPT sign-in and return a link or code | OpenAI auth | none |
