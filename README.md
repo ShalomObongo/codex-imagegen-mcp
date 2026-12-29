@@ -232,11 +232,13 @@ codex-imagegen-mcp logout           # remove and revoke this tool's own sign-in
 
 | Tool | What it does | Key parameters |
 |---|---|---|
-| `generate_image` | A new image from a prompt | `prompt` · `aspect_ratio` · `background` · `n` · `output_path` |
-| `edit_image` | Edit images using 1–5 ordered explicit references | `images` **or** `image_ids` · `prompt` · same options |
+| `generate_image` | A new image from a prompt; [native GIF animation](docs/TOOLS.md#native-gif-animation-provider-dependent) with a capable provider | `prompt` · `aspect_ratio` · `background` · `n` · `output_path` · `output_format` · `gif` (provider-dependent) |
+| `edit_image` | Edit images using 1–5 ordered explicit references; guide native animation with a capable provider | `images` **or** `image_ids` · `prompt` · same options |
 | `remove_background` | Cut a flat backdrop out locally (no quota) | `input_path` · `key_color` (auto) · `output_path` |
 | `auth_status` | Sign-in, plan, credential source, usage windows | `check_usage` |
 | `sign_in` | Start a ChatGPT sign-in and return a link or code for you | `method` (`browser` · `device`) |
+
+**Animation availability:** the bundled provider exposes only PNG/JPEG. When a compatible adapter advertises native animation, `output_format: "gif"` and the `gif.frame_count` / `gif.frame_duration_ms` controls become available for the supported operation. Check the offline `imagegen://capabilities` resource first. No live native GIF generation has been verified. [Animation reference →](docs/TOOLS.md#native-gif-animation-provider-dependent)
 
 The server also exposes the offline `imagegen://capabilities` resource, scoped `imagegen://history`, `imagegen://images/{id}` and `imagegen://skill/*`, and the prompts `generate` and `edit`. In opencode the prompts appear as `/imagegen:generate` and `/imagegen:edit`. [Full reference →](docs/TOOLS.md)
 
