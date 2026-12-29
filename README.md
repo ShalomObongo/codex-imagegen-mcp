@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <b>Codex's image generation, in every coding agent.</b><br>
+  <b>Desktop-inspired image workflows for MCP clients.</b><br>
   Generate and edit images from opencode, Claude Code, Codex, Cursor, VS Code, Gemini CLI and 20 more tools.<br>
   Legacy Codex compatibility; current third-party access is unverified. No automatic paid API fallback.
 </p>
@@ -30,6 +30,15 @@
 
 > [!IMPORTANT]
 > This is an unofficial legacy compatibility integration, not an officially supported ChatGPT-plan image API. Current account/service access is unverified; [official ChatGPT plan OAuth limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) exclude hosted image generation. Do not bypass denied access. See [Desktop compatibility](docs/DESKTOP-COMPATIBILITY.md). Use the offline `capabilities` command to see supported local behavior.
+
+## What's new in 0.3
+
+- **Desktop compatibility profile:** `codex-imagegen-mcp capabilities` / `imagegen://capabilities` describes verified local behavior against the installed desktop 0.180.0-alpha.5.1 baseline, without contacting any service or inspecting credentials.
+- **Scoped edits:** choose one to five ordered `image_ids` instead of file references; IDs verify workspace ownership and the saved bytes' SHA-256 before reuse.
+- **Reliable results:** richer MIME/dimension/alpha/integrity/request metadata, bounded response and pixel handling, unsaved-result previews, active limit/reset information, and no automatic repeat after an ambiguous generation failure.
+- **Local history controls:** `CODEX_IMAGEGEN_HISTORY=full|metadata|off`. No paid fallback or new authentication methods; GIF and model selection remain unsupported.
+
+[Compatibility and migration details →](docs/DESKTOP-COMPATIBILITY.md) · [Changelog →](CHANGELOG.md)
 
 ## What it does
 
@@ -218,12 +227,12 @@ codex-imagegen-mcp logout           # remove and revoke this tool's own sign-in
 | Tool | What it does | Key parameters |
 |---|---|---|
 | `generate_image` | A new image from a prompt | `prompt` · `aspect_ratio` · `background` · `n` · `output_path` |
-| `edit_image` | Edit images, or generate from 1–5 references | `images` · `prompt` · same options |
+| `edit_image` | Edit images using 1–5 ordered explicit references | `images` **or** `image_ids` · `prompt` · same options |
 | `remove_background` | Cut a flat backdrop out locally (no quota) | `input_path` · `key_color` (auto) · `output_path` |
 | `auth_status` | Sign-in, plan, credential source, usage windows | `check_usage` |
 | `sign_in` | Start a ChatGPT sign-in and return a link or code for you | `method` (`browser` · `device`) |
 
-The server also exposes the resources `imagegen://history`, `imagegen://images/{id}` and `imagegen://skill/*`, and the prompts `generate` and `edit`. In opencode the prompts appear as `/imagegen:generate` and `/imagegen:edit`. [Full reference →](docs/TOOLS.md)
+The server also exposes the offline `imagegen://capabilities` resource, scoped `imagegen://history`, `imagegen://images/{id}` and `imagegen://skill/*`, and the prompts `generate` and `edit`. In opencode the prompts appear as `/imagegen:generate` and `/imagegen:edit`. [Full reference →](docs/TOOLS.md)
 
 ## From the terminal
 
@@ -310,7 +319,7 @@ Yes. The endpoint, request body and auth headers are identical to the ones the C
 <summary><b>Can I choose <code>gpt-image-2.5</code>, an exact size or a quality level?</b></summary>
 <br>
 
-Not with a ChatGPT sign-in. The service ignores `model`, `size`, `quality` and `n`. That was measured, including requests for the newer `gpt-image-2.5-sunburst` and `-flare` models, and the tools deliberately don't pretend otherwise. Choose the shape with `aspect_ratio`; for exact pixels, resize or crop afterwards. Selecting a model explicitly requires the billed OpenAI Platform API, which is out of scope by design. [The measurements →](docs/BACKEND.md#newer-image-models)
+Not with a ChatGPT sign-in. The service ignores `model`, `size`, `quality` and `n`. Historical measurements in September are not a current service guarantee. The tools do not expose those controls; no paid API fallback is implemented. Choose the shape with `aspect_ratio`; for exact pixels, resize or crop afterwards. Selecting a model explicitly requires the billed OpenAI Platform API, which is out of scope by design. [The measurements →](docs/BACKEND.md#newer-image-models)
 
 </details>
 
@@ -318,7 +327,7 @@ Not with a ChatGPT sign-in. The service ignores `model`, `size`, `quality` and `
 <summary><b>Where do images go?</b></summary>
 <br>
 
-They go to `output_path`, relative to your workspace, when you give one. Otherwise they land in the image library at `~/.local/share/codex-imagegen-mcp/images/<date>/`. Every file is also recorded in `imagegen://history`. Existing files are never replaced unless you pass `overwrite: true`.
+They go to `output_path`, relative to your workspace, when you give one. Otherwise they land in the image library at `~/.local/share/codex-imagegen-mcp/images/<date>/`. Saved outputs are recorded in scoped `imagegen://history` unless history is off. Existing files are never replaced unless you pass `overwrite: true`. If a save fails, the result explicitly says so and can return a preview without an invented path or a second generation.
 
 </details>
 
@@ -334,7 +343,7 @@ No. Borrowed sign-ins are read-only: they're used while their access token is va
 <summary><b>Is this official?</b></summary>
 <br>
 
-No. It's an unofficial integration that uses the same public OAuth client and internal ChatGPT endpoints as the Codex CLI, as opencode's ChatGPT sign-in also does. Those interfaces are undocumented and may change. Use it within OpenAI's Terms of Use.
+No. It is a legacy compatibility integration, not an officially supported third-party image-generation API. OpenAI’s [ChatGPT-plan OAuth preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) exclude hosted image generation. Service access is unverified; use native Codex for its supported workflows and do not bypass denied access.
 
 </details>
 
@@ -362,6 +371,7 @@ gh attestation verify codex-imagegen-mcp-X.Y.Z.tgz --repo ShalomObongo/codex-ima
 | Variable | Default | Purpose |
 |---|---|---|
 | `CODEX_IMAGEGEN_HOME` | `~/.local/share/codex-imagegen-mcp` | Credentials, history, logs and the default image library |
+| `CODEX_IMAGEGEN_HISTORY` | `full` | `metadata` suppresses prompt/input history and neutralizes generated filenames; `off` disables new history writes and reads/ID lookup. Existing files remain on disk. |
 | `CODEX_IMAGEGEN_OUTPUT_DIR` | `$CODEX_IMAGEGEN_HOME/images` | Where images go when no `output_path` is given |
 | `CODEX_IMAGEGEN_CREDENTIALS` | `auto` | `auto` (own → Codex → opencode), or pin `own`, `codex` or `opencode` |
 | `CODEX_IMAGEGEN_TIMEOUT_MS` | `300000` | Per-request timeout for the image service |
@@ -376,7 +386,7 @@ Test-only overrides: `CODEX_IMAGEGEN_BASE_URL`, `CODEX_IMAGEGEN_USAGE_URL`, `COD
 
 ## Troubleshooting
 
-Start with `codex-imagegen-mcp doctor`. It checks Node, the data directory, credentials, backend reachability and quota, the sign-in ports, every tool that has imagegen configured, and the skill copies.
+Start with the offline `codex-imagegen-mcp capabilities` command to check local options. For connection diagnostics you can run `codex-imagegen-mcp doctor`. It checks Node, the data directory, credentials, backend reachability and quota, the sign-in ports, every tool that has imagegen configured, and the skill copies.
 
 <details>
 <summary>Common problems</summary>
@@ -411,7 +421,7 @@ Bug reports, docs fixes, support for more clients and backend measurements are w
   <a href=".github/CODE_OF_CONDUCT.md">Code of Conduct</a> &nbsp;·&nbsp;
   <a href=".github/SUPPORT.md">Support</a><br>
   <sub>
-    Unofficial; not affiliated with or endorsed by OpenAI. Usage counts against your ChatGPT plan and is subject to OpenAI's Terms of Use.<br>
+    Unofficial; not affiliated with or endorsed by OpenAI. Legacy service access and quota behavior are unverified and subject to account/workspace policy and OpenAI’s Terms of Use.<br>
     Generated images carry OpenAI's C2PA provenance metadata. Apache-2.0; the bundled skill is adapted from OpenAI Codex (Apache-2.0), see <a href="NOTICE">NOTICE</a>.
   </sub>
 </p>

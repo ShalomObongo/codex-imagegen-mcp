@@ -72,7 +72,7 @@ flowchart LR
 | `auth-primitives` | JWT claims, PKCE, authorize URL, the 0600 store, the cross-process lock, stale locks |
 | `auth-manager` | Refresh (three concurrent processes → one refresh), permanent vs transient failures, borrowed sources, 401 recovery, revoke |
 | `login-flows` | Browser round trip, state mismatch, authorize errors, failed exchange, cancel, timeout, device code |
-| `images-client` | Exact request body and headers, edits, retries, usage limits, policy/invalid/Cloudflare mapping, the usage API |
+| `images-client` | Exact request body and headers, edits, no ambiguous default retry, premium usage limits, response metadata/formats, error mapping, usage API |
 | `image-processing` | Codec, previews, chroma key, output planning, no-overwrite writes, input validation |
 | `install-formats` | JSONC, Codex TOML and Goose YAML edits: comments, key order, CRLF, BOM, multi-line strings, refused inline tables, edit verification |
 | `install-registry` | Config paths per OS and env override, entry schemas and timeout units, skill folders, launch resolution, detection |

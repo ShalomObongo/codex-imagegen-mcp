@@ -141,7 +141,7 @@ Every image response also carries headers:
 | `x-image-gen-*` | A separate image limit (limit id `image_gen`), when one applies |
 
 - **Exhausted limits:** a `429` returns `{"error":{"type":"usage_limit_reached","resets_at":…,"plan_type":…}}`, and `usage_not_included` means the plan lacks the feature.
-- **Retries:** Codex retries 5xx and transport errors, never 429. So does this server.
+- **Retries (historical):** the older server retried 5xx/transport errors. In 0.3, ambiguous image-generation POSTs are not automatically repeated by default; usage GET retry remains bounded, and 429 is never retried.
 - **Cost of a session:** generating the 15 images for these docs used about 5% of a Plus plan's 5-hour window and 1% of the weekly one.
 
 ## Output files
