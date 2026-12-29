@@ -23,7 +23,7 @@ function prefix(width: number, height: number, loop?: number, version = "GIF89a"
 interface Frame {
   width: number; height: number; left?: number; top?: number; indices?: number[];
   delay?: number; dispose?: number; transparent?: number; interlace?: boolean; local?: boolean;
-  packedCodes?: number[]; minSize?: number; noControl?: boolean;
+  packedCodes?: number[]; minSize?: number; noControl?: boolean; subBlockSize?: number;
 }
 function frame(o: Frame): number[] {
   const packed = (o.dispose ?? 0) << 2 | (o.transparent === undefined ? 0 : 1);
@@ -33,7 +33,8 @@ function frame(o: Frame): number[] {
   const data = o.packedCodes ?? packCodes(codes);
   const blocks: number[] = [];
   // Deliberately split bytes into three-byte sub-blocks to exercise bit boundaries.
-  for (let i = 0; i < data.length; i += 3) { const chunk = data.slice(i, i + 3); blocks.push(chunk.length, ...chunk); }
+  const subBlockSize = o.subBlockSize ?? 3;
+  for (let i = 0; i < data.length; i += subBlockSize) { const chunk = data.slice(i, i + subBlockSize); blocks.push(chunk.length, ...chunk); }
   return [...(o.noControl ? [] : [0x21, 0xf9, 4, packed, ...le(o.delay ?? 25), o.transparent ?? 0, 0]),
     0x2c, ...le(o.left ?? 0), ...le(o.top ?? 0), ...le(o.width), ...le(o.height),
     (o.interlace ? 0x40 : 0) | (o.local ? 0x81 : 0), ...(o.local ? palette : []), o.minSize ?? 2, ...blocks, 0];
@@ -161,4 +162,47 @@ test("aggregate logical canvas budget and bounded downscaled preview", () => {
   const allowed = inspectGif(gif(1600, 1600, sparseFrames));
   assert.deepEqual([allowed.previewFrame.width, allowed.previewFrame.height], [1024, 1024]);
   assert.throws(() => inspectGif(gif(1800, 1800, sparseFrames)), /aggregate decoded pixels/);
+});
+
+// FFmpeg's GIF encoder emits a final zero alignment bit after EOI. On byte-aligned
+// EOI this becomes a zero padding byte; the raster and EOI have already been verified.
+test("accepts only a single zero FFmpeg-style byte at byte-aligned EOI, including across sub-blocks", () => {
+  const aligned = packCodes([[4,3],[1,3],[4,3],[2,3],[4,3],[3,3],[4,3],[5,3]]);
+  assert.equal(aligned.length,3);
+  for (const subBlockSize of [3,4]) {
+    const decoded = inspectGif(gif(3,1,[{width:3,height:1,packedCodes:[...aligned,0],subBlockSize}]));
+    assert.deepEqual(pixel(decoded,0,0),[255,0,0,255]);
+    assert.deepEqual(pixel(decoded,1,0),[0,255,0,255]);
+    assert.deepEqual(pixel(decoded,2,0),[0,0,255,255]);
+    for (const padding of [[1],[0,0],[0,1]]) assert.throws(()=>inspectGif(gif(3,1,[{width:3,height:1,packedCodes:[...aligned,...padding],subBlockSize}])),/after end code/);
+  }
+  const nonAligned=packCodes([[4,3],[1,3],[5,3]]);
+  assert.throws(()=>inspectGif(gif(1,1,[{width:1,height:1,packedCodes:[...nonAligned,0]}])),/after end code/);
+});
+
+// Independently generated with FFmpeg testsrc at 16×16, 5fps, five looping frames.
+test("accepts a genuine animation encoded with byte-aligned EOI padding", () => {
+  const bytes=Buffer.from(
+    "R0lGODlhEAAQAPcfMQAAACQAAEgAAGwAAJAAALQAANgAAPwAAAAkACQkAEgkAGwkAJAkALQkANgkAPwkAABIACRIAEhIAGxIAJBI" +
+    "ALRIANhIAPxIAABsACRsAEhsAGxsAJBsALRsANhsAPxsAACQACSQAEiQAGyQAJCQALSQANiQAPyQAAC0ACS0AEi0AGy0AJC0ALS0" +
+    "ANi0APy0AADYACTYAEjYAGzYAJDYALTYANjYAPzYAAD8ACT8AEj8AGz8AJD8ALT8ANj8APz8AAAAVSQAVUgAVWwAVZAAVbQAVdgA" +
+    "VfwAVQAkVSQkVUgkVWwkVZAkVbQkVdgkVfwkVQBIVSRIVUhIVWxIVZBIVbRIVdhIVfxIVQBsVSRsVUhsVWxsVZBsVbRsVdhsVfxs" +
+    "VQCQVSSQVUiQVWyQVZCQVbSQVdiQVfyQVQC0VSS0VUi0VWy0VZC0VbS0Vdi0Vfy0VQDYVSTYVUjYVWzYVZDYVbTYVdjYVfzYVQD8" +
+    "VST8VUj8VWz8VZD8VbT8Vdj8Vfz8VQAAqiQAqkgAqmwAqpAAqrQAqtgAqvwAqgAkqiQkqkgkqmwkqpAkqrQkqtgkqvwkqgBIqiRI" +
+    "qkhIqmxIqpBIqrRIqthIqvxIqgBsqiRsqkhsqmxsqpBsqrRsqthsqvxsqgCQqiSQqkiQqmyQqpCQqrSQqtiQqvyQqgC0qiS0qki0" +
+    "qmy0qpC0qrS0qti0qvy0qgDYqiTYqkjYqmzYqpDYqrTYqtjYqvzYqgD8qiT8qkj8qmz8qpD8qrT8qtj8qvz8qgAA/yQA/0gA/2wA" +
+    "/5AA/7QA/9gA//wA/wAk/yQk/0gk/2wk/5Ak/7Qk/9gk//wk/wBI/yRI/0hI/2xI/5BI/7RI/9hI//xI/wBs/yRs/0hs/2xs/5Bs" +
+    "/7Rs/9hs//xs/wCQ/ySQ/0iQ/2yQ/5CQ/7SQ/9iQ//yQ/wC0/yS0/0i0/2y0/5C0/7S0/9i0//y0/wDY/yTY/0jY/2zY/5DY/7TY" +
+    "/9jY//zY/wD8/yT8/0j8/2z8/5D8/7T8/9j8//z8/yH/C05FVFNDQVBFMi4wAwEAAAAh+QQEFAAfACwAAAAAEAAQAAAIkQABADhw" +
+    "AAeOHz+AATt2DB++f/8EEsRxTCFCgw4hSsTH0OIPgwQ1AnDYEdhFHAQBRBzJsaLJjygPqFRJ0uXJlAL/1fQIUmbOnS97CqTZkmfM" +
+    "oTqLBj36U+lNn0RLPpX44caPHTnw4MKHDlowYscOHTlw4YYPHga3okP21dixsR9eXM2q1uuwsEckFrQJM+O/gAAAIfkEBRQAAAAs" +
+    "AAAMABAAAwAACC8AH5z40UMHDgD44GFDNswYgCMHHrwgqAMALgAKgQkrduxQxIEFDybEprHYQwABAQAh+QQFFAAAACwAAAwAEAAD" +
+    "AAAIKwA/3PCxIwceXADQQQtG7NghAAA+QCwIER84ZAwdHok4cAeOgwkxNnx4ICAAIfkEBRQAAQAsAAAHABAACAAACD0AAwgcSFDg" +
+    "g4IIEypcyLBhwxM/eujAEQAfPGzAhhkLcOTABYg9cuDAZRHjsGICDzwAqUOgRWjAhG3seCEgACH5BAUUAAEALAAABgAQAAkAAAhB" +
+    "AAMIHEhQ4IOCCAkeSMiwocOHEB3e8LEDBx5cAcBBE0bs2KEADz5M3BEAj0BwyIJ1PHQkgEiKFjGCC6DSo8APAQEAOw==",
+    "base64",
+  );
+  const r=inspectGif(bytes);
+  assert.deepEqual([r.width,r.height,r.frameCount,r.durationMs,r.loopCount],[16,16,5,1000,0]);
+  assert.deepEqual(r.frameDurationsMs,[200,200,200,200,200]);
 });

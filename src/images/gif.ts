@@ -90,7 +90,18 @@ function decodeLzw(read: Reader, minSize: number, pixels: number, emit: (index: 
     if (!initialized) invalid("LZW stream does not begin with a clear code");
     if (val === end) {
       if (count !== pixels) invalid("LZW decoded pixel count does not match frame dimensions");
-      if (offset !== block.length || available >= 8 || read.block().length !== 0) invalid("unexpected LZW data after end code");
+      // FFmpeg writes one final zero bit after GIF EOI before flushing. At an exact
+      // byte boundary that becomes a single zero byte. Accept only that narrow encoder
+      // padding case (in this or the next sub-block), not arbitrary bytes or more codes.
+      // https://www.ffmpeg.org/doxygen/8.1/lzwenc_8c_source.html#l00269
+      if (available >= 8) invalid("unexpected LZW data after end code");
+      const remaining = block.length - offset;
+      if (remaining) {
+        if (available !== 0 || remaining !== 1 || block[offset] !== 0 || read.block().length !== 0) invalid("unexpected LZW data after end code");
+      } else {
+        const tail = read.block();
+        if (tail.length && (available !== 0 || tail.length !== 1 || tail[0] !== 0 || read.block().length !== 0)) invalid("unexpected LZW data after end code");
+      }
       return;
     }
     const special = val === next && prev >= 0 && next < 4096;
