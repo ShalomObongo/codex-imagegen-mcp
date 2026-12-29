@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
 ### Security
 - Stage reviewed compatible transitive dependency security updates (including Hono and body-parser).
 - Bound image transfer size and decoded dimensions; scope and verify artifact IDs; avoid overwriting linked file contents and avoid persisting remote URLs in history labels.
@@ -202,7 +204,8 @@ First release.
   - A real device-code request (`XXXX-XXXXX` code, 5 s interval).
 - opencode 1.18.32: `opencode mcp list` shows the server connected, and the skill loads. Ran end to end with `openai/gpt-5.5` (skill → generate, transparent) and `github-copilot/claude-sonnet-5` (auth_status → 16:9 generate + transparent edit).
 
-[Unreleased]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.2.0...v0.2.1
