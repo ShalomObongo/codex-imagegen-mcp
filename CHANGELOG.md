@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-29
+
 ### Added
 - Provider-neutral native GIF animation request and result pipeline, gated per operation by explicit adapter capabilities. Supports 2–16 frames and 20–2000 ms requested frame timing, defaults 9/200, one animation per call; tested against a synthetic offline adapter only. The bundled legacy provider remains GIF-disabled and rejects requests before network access. No new live provider, paid fallback or flag override; issue #16 remains open.
 - Dependency-free bounded GIF decoder validates actual LZW raster data, transparency, disposal, interlace, frame delays, loop marker and dimensions. Preserve original GIF bytes, SHA-256, scoped history and verified animation metadata; previews are static first frames.
@@ -214,7 +216,8 @@ First release.
   - A real device-code request (`XXXX-XXXXX` code, 5 s interval).
 - opencode 1.18.32: `opencode mcp list` shows the server connected, and the skill loads. Ran end to end with `openai/gpt-5.5` (skill → generate, transparent) and `github-copilot/claude-sonnet-5` (auth_status → 16:9 generate + transparent edit).
 
-[Unreleased]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.2.1...v0.2.2
