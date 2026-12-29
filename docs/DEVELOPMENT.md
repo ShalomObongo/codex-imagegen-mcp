@@ -74,6 +74,7 @@ flowchart LR
 | `login-flows` | Browser round trip, state mismatch, authorize errors, failed exchange, cancel, timeout, device code |
 | `images-client` | Exact request body and headers, edits, no ambiguous default retry, premium usage limits, response metadata/formats, error mapping, usage API |
 | `image-processing` | Codec, previews, chroma key, output planning, no-overwrite writes, input validation |
+| `gif-codec` | Synthetic and independently FFmpeg-encoded GIFs; complete LZW decode, frame timing, loop metadata, alpha, interlace, disposal, corruption/truncation and frame/pixel/byte limits |
 | `install-formats` | JSONC, Codex TOML and Goose YAML edits: comments, key order, CRLF, BOM, multi-line strings, refused inline tables, edit verification |
 | `install-registry` | Config paths per OS and env override, entry schemas and timeout units, skill folders, launch resolution, detection |
 | `install-plan` | Multi-client installs and re-runs, conflicts and `--force`, broken files, old-skill migration, uninstall that keeps shared skills, symlinks and file modes, the `claude mcp` path, project scope, the Claude Desktop zip |
@@ -100,6 +101,10 @@ To run the smoke test locally (it never touches your real home directory or tool
 npm pack && node dist/scripts/smoke.js --tarball codex-imagegen-mcp-X.Y.Z.tgz
 node dist/scripts/smoke.js --registry X.Y.Z        # the published version, through npx
 ```
+
+## Native animation validation
+
+The default provider remains still-image-only. Native GIF readiness is tested with a synthetic injected adapter that explicitly declares generation or edit capability, separate from the legacy compatibility transport. Tests cover request gating, lossless saved bytes, actual decoded animation metadata, scoped resource delivery and existing PNG/JPEG behavior. These tests do not establish live provider support. Do not modify desktop feature settings, probe private animation routes, or introduce an automatic billed fallback. Any future official provider integration needs separate authorization and its own verified capability/billing contract.
 
 ## Live testing
 

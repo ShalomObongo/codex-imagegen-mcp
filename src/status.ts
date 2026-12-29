@@ -1,5 +1,5 @@
 import { AuthManager, type SourceReport } from "./auth/manager.js";
-import type { ImagesClient } from "./backend/images-client.js";
+import type { ImageProvider } from "./backend/provider.js";
 import { describeUsage, type UsageSnapshot } from "./backend/ratelimits.js";
 import type { CredentialSource } from "./config.js";
 import { toImagegenError } from "./errors.js";
@@ -18,7 +18,7 @@ export interface StatusReport {
 }
 
 export async function collectStatus(
-  deps: { auth: AuthManager; images: ImagesClient },
+  deps: { auth: AuthManager; images: Pick<ImageProvider, "getUsage"> },
   options: {
     checkUsage: boolean;
     signal?: AbortSignal;
@@ -34,12 +34,14 @@ export async function collectStatus(
   const last = options.login?.lastOutcome;
   if (pending) report.pendingLogin = pending;
   if (last) report.lastLogin = last;
-  if (active && options.checkUsage) {
+  if (active && options.checkUsage && deps.images.getUsage) {
     try {
       report.usage = await deps.images.getUsage(options.signal ? { signal: options.signal } : {});
     } catch (err) {
       report.usageError = toImagegenError(err).message;
     }
+  } else if (active && options.checkUsage) {
+    report.usageError = "The selected image adapter does not report ChatGPT usage.";
   }
   return report;
 }

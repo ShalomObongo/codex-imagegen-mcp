@@ -119,7 +119,7 @@ export async function runDoctor(deps: ServerDeps, options: { serverName: string;
   if (active?.identity?.planType === "free") {
     checks.push({ name: "Plan", status: "warn", detail: "ChatGPT Free plans do not include Codex image generation." });
   }
-  if (active) {
+  if (active && deps.images.getUsage) {
     try {
       const usage = await deps.images.getUsage();
       const lines = describeUsage(usage);

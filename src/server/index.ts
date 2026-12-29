@@ -8,7 +8,7 @@ import { PACKAGE_NAME, VERSION } from "../constants.js";
 import { History } from "../history.js";
 import { createLogger, type Logger } from "../log.js";
 import type { ServerDeps } from "./context.js";
-import { SERVER_INSTRUCTIONS } from "./instructions.js";
+import { instructionsFor } from "./instructions.js";
 import { LoginCoordinator } from "./login-coordinator.js";
 import { registerPrompts } from "./prompts.js";
 import { registerResources } from "./resources.js";
@@ -41,7 +41,7 @@ export function createDeps(config: RuntimeConfig, logger: Logger, fetchImpl?: ty
 export function createImagegenServer(deps: ServerDeps): McpServer {
   const server = new McpServer(
     { name: PACKAGE_NAME, title: "Codex ImageGen", version: VERSION },
-    { instructions: SERVER_INSTRUCTIONS },
+    { instructions: instructionsFor(deps.images.capabilities) },
   );
   const workspace = new Workspace(server.server, deps.logger);
   server.server.setNotificationHandler(RootsListChangedNotificationSchema, async () => workspace.invalidate());

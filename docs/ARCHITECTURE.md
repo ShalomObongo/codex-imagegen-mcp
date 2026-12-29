@@ -22,9 +22,9 @@ flowchart TB
         gen["generation.ts · remove-background.ts · status.ts"]:::ochre
     end
     subgraph subsystems ["subsystems"]
-        backend["src/backend/<br/>images-client · ratelimits"]:::teal
+        backend["src/backend/<br/>provider contract · images-client · ratelimits"]:::teal
         auth["src/auth/<br/>manager · oauth · browser/device login<br/>store (own) · borrowed (read-only)"]:::teal
-        images["src/images/<br/>codec · resize · preview · chroma<br/>inputs · output"]:::teal
+        images["src/images/<br/>codec · gif · resize · preview · chroma<br/>inputs · output"]:::teal
     end
     chatgpt[("chatgpt.com/backend-api<br/>codex/images · wham/usage")]:::cream
     openai[("auth.openai.com<br/>oauth · deviceauth")]:::cream
@@ -54,8 +54,8 @@ flowchart TB
 | `src/constants.ts` | Protocol constants (issuer, client id, ports, endpoints, limits), each with the reason it has that value |
 | `src/config.ts` | Resolves the environment into a `RuntimeConfig`: paths, URLs, mode, timeouts |
 | `src/auth/` | Sign-in flows, the token store, refresh, and credential source resolution |
-| `src/backend/` | The ChatGPT image and usage HTTP client, error mapping, rate-limit parsing |
-| `src/images/` | Pure-JS image handling: sniffing, codec, resampling, previews, chroma key, I/O |
+| `src/backend/` | Provider capability contract, legacy ChatGPT image/usage HTTP adapter, error mapping, rate-limit parsing |
+| `src/images/` | Pure-JS image handling: sniffing, codec, GIF validation/LZW decode and first-frame preview, resampling, previews, chroma key, I/O |
 | `src/generation.ts` | One generate/edit operation: load inputs → *n* concurrent requests → save → history → previews |
 | `src/remove-background.ts` | One chroma-key operation |
 | `src/status.ts` | Collects and formats sign-in, source and usage status |
@@ -93,8 +93,8 @@ sequenceDiagram
         alt 401
             I->>A: recoverFromUnauthorized (refresh, re-read or next source)
             I->>B: retry once
-        else 5xx or network error
-            I->>B: retry after 1 s, then 3 s
+        else ambiguous 5xx or network error
+            I-->>G: fail without automatic generation retry
         end
         B-->>I: PNG
         I-->>G: bytes + metadata
@@ -109,17 +109,17 @@ Each variant is saved **as soon as it arrives**, so partial success is kept even
 ## Design decisions
 
 - **Legacy compatibility only.** Native desktop behavior is not a third-party access contract. The public Images API is a separate billed surface, not part of this package. Read the [compatibility profile](DESKTOP-COMPATIBILITY.md).
-- **Capability honesty.** The portable profile cites the desktop baseline and labels legacy access unverified, with no new renderer switches or auto-paid fallback.
+- **Capability honesty.** The portable profile cites the desktop baseline and labels legacy access unverified. `ImageProvider` explicitly declares native animation capability per operation. The shared engine gates GIF requests before reference loading or generation; the legacy adapter declares no animation and never receives native GIF parameters. Tests inject an offline capable provider; no additional live provider, flags or automatic paid fallback is shipped.
 - **Borrowing is read-only.** Refresh tokens are single-use, so a second refresher would sign the owning app out. Borrowed tokens are used until they expire, and are never refreshed or written.
 - **Refresh is lock-serialized.** Clients spawn several server processes (opencode runs one per project). A lock file plus a re-read under the lock means exactly one refresh per rotation.
 - **Honest parameters.** Aspect ratio is a prompt hint, variants are independent requests, and JPEG is locally converted where needed. No exact model, size or quality guarantees.
 - **Scoped artifacts.** Saved image IDs use workspace identity and SHA-256; relative file references honor workspace boundaries. History supports full, metadata and off. Save-denied results keep available previews without re-submission.
-- **Previews, not full images, in tool results.** A 1024 px JPEG goes to the model and the full-resolution file goes to disk. That keeps results far below the MCP SDK's 10 MB stdio limit and clients' attachment limits (opencode: 5 MiB, 2000 px), while still letting the model check its work.
+- **Previews, not full images, in tool results.** A JPEG preview of at most 1024 px goes to the model and the full-resolution file goes to disk. Animation previews are static composited first frames. Scoped resource reads send original bytes only up to 6 MiB; larger files use a static preview to avoid oversized inline base64 payloads.
 - **No `resource_link` content.** Older clients reject unknown content types, and opencode drops them. Paths go in text and `structuredContent` instead.
 - **Constraints repeated in descriptions.** opencode strips `min`, `max` and `default` from JSON Schemas for OpenAI models, so every limit is also written in the parameter description.
 - **Progress heartbeats.** opencode resets its per-request timeout on progress, so long generations survive its 60 s default without special configuration.
 - **Background sign-in inside the server.** `sign_in` can hand the user a link at once. MCP elicitation isn't widely supported (opencode lacks it), so returning the link as text is the portable choice.
-- **Pure-JS image handling.** `pngjs` and `jpeg-js` mean no native dependencies, so it installs everywhere, which matters because MCP servers are launched from many environments.
+- **Pure-JS image handling.** `pngjs`, `jpeg-js` and a dependency-free bounded GIF decoder avoid native dependencies. GIF inspection checks every frame, LZW raster data, palettes, interlace, disposal, alpha, actual timing and looping, while keeping only a current canvas, an optional restore rectangle and a bounded first-frame preview. Storage preserves animated bytes, hashes and actual metadata without re-encoding.
 - **Never overwrite.** This mirrors the Codex skill's save policy, and it's enforced in code (`wx` exclusive create with versioned siblings) rather than merely requested of the model.
 - **The installer plans, then applies.** Planning is read-only and produces the review the user sees; applying re-reads each file before writing. Clients are declarative records, so adding one is data plus a test, and every client gets the same backups, conflict protection and uninstall rules.
 - **Edit, don't rewrite.** Configs belong to other tools and often to their users' dotfiles. JSONC, TOML and YAML are edited only at our key, and each edit is re-parsed and compared before anything is written.

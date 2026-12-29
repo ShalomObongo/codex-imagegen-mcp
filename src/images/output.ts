@@ -6,7 +6,7 @@ import { ImagegenError } from "../errors.js";
 import { verifyRelativePath } from "./bounds.js";
 import { ensureDir, writeFileAtomic } from "../util/fs.js";
 
-export type OutputFormat = "png" | "jpeg";
+export type OutputFormat = "png" | "jpeg" | "gif";
 
 export interface PlannedOutput {
   path: string;
@@ -32,12 +32,13 @@ export function slugify(text: string, maxLength = 40): string {
 function formatFromExtension(ext: string): OutputFormat | undefined {
   const e = ext.toLowerCase();
   if (e === ".png") return "png";
+  if (e === ".gif") return "gif";
   if (e === ".jpg" || e === ".jpeg") return "jpeg";
   return undefined;
 }
 
 function extensionFor(format: OutputFormat): string {
-  return format === "jpeg" ? ".jpg" : ".png";
+  return format === "jpeg" ? ".jpg" : format === "gif" ? ".gif" : ".png";
 }
 
 function pad(n: number): string {
@@ -90,7 +91,7 @@ export async function planOutputs(o: PlanOptions): Promise<PlannedOutput[]> {
   } else {
     const fromExt = formatFromExtension(ext);
     if (!fromExt) {
-      throw new ImagegenError("invalid_input", `output_path must end in .png, .jpg or .jpeg (got "${ext}").`);
+      throw new ImagegenError("invalid_input", `output_path must end in .png, .jpg, .jpeg or .gif (got "${ext}").`);
     }
     if (o.format && o.format !== fromExt) {
       throw new ImagegenError("invalid_input", `output_format "${o.format}" conflicts with the "${ext}" extension of output_path.`);

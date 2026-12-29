@@ -4,11 +4,11 @@
 
 # Tools
 
-See [desktop compatibility](DESKTOP-COMPATIBILITY.md) for current scope, the offline `imagegen://capabilities` resource, `image_ids` edits (mutually exclusive with `images`), optional history privacy modes, and saved/unsaved result handling. Legacy backend access is unverified. GIF and additional renderer controls remain unavailable.
+See [desktop compatibility](DESKTOP-COMPATIBILITY.md) for current scope, the offline `imagegen://capabilities` resource, `image_ids` edits (mutually exclusive with `images`), optional history privacy modes, and saved/unsaved result handling. Legacy backend access is unverified. GIF and additional renderer controls remain unavailable with the bundled legacy provider. The unreleased shared engine implements provider-neutral native GIF readiness; it is not a new live provider.
 
 The server exposes **five tools**, four resource categories and two **prompts**. Read `imagegen://capabilities` offline before selecting a feature. This page documents every parameter, every result field and every error.
 
-**On this page:** [Choosing a tool](#choosing-a-tool) · [generate_image](#generate_image) · [edit_image](#edit_image) · [remove_background](#remove_background) · [auth_status](#auth_status) · [sign_in](#sign_in) · [Errors](#errors) · [Resources](#resources) · [Prompts](#prompts) · [Progress, timeouts and cancellation](#progress-timeouts-and-cancellation)
+**On this page:** [Choosing a tool](#choosing-a-tool) · [generate_image](#generate_image) · [edit_image](#edit_image) · [Native animation](#native-gif-animation-provider-dependent) · [remove_background](#remove_background) · [auth_status](#auth_status) · [sign_in](#sign_in) · [Errors](#errors) · [Resources](#resources) · [Prompts](#prompts) · [Progress, timeouts and cancellation](#progress-timeouts-and-cancellation)
 
 | Tool | Purpose | Network | Quota |
 |---|---|---|---|
@@ -52,7 +52,7 @@ flowchart LR
 
 ## generate_image
 
-Generate a new image from a text prompt. The server calls `POST https://chatgpt.com/backend-api/codex/images/generations`.
+Generate a new image from a text prompt. The bundled legacy still-image adapter calls `POST https://chatgpt.com/backend-api/codex/images/generations`.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -61,7 +61,7 @@ Generate a new image from a text prompt. The server calls `POST https://chatgpt.
 | `background` | enum | `auto` | `transparent` requests a PNG with real alpha; verify the result. `opaque` asks for a filled background. |
 | `n` | int, 1–4 | `1` | Variants of the *same* prompt, sent as concurrent requests. Each may consume quota. |
 | `output_path` | string | image library | A `.png`, `.jpg` or `.jpeg` file, or a directory (existing, or ending in `/`). With `n > 1`, `-1`, `-2`… is inserted before the extension. |
-| `output_format` | `png` · `jpeg` | `png` | JPEG is converted locally, flattened on white, and can't be transparent. It's inferred from the `output_path` extension. |
+| `output_format` | `png` · `jpeg` | `png` | JPEG is converted locally, flattened on white, and can't be transparent. It's inferred from the `output_path` extension. A native GIF-capable adapter may additionally advertise `gif`; see below. |
 | `overwrite` | bool | `false` | When false, an existing file is never replaced; the next free `name-2.png`, `name-3.png`… is used. |
 | `include_preview` | bool | `true` | Attach a JPEG preview (longest edge 1024 px, transparency shown as a checkerboard). |
 
@@ -102,7 +102,7 @@ An image that could not be saved is listed under `unsaved` with `mime_type`, `by
 
 ## edit_image
 
-Edit images, or generate using reference images. The server calls `POST https://chatgpt.com/backend-api/codex/images/edits` with the images inlined as data URLs. It takes every `generate_image` parameter, plus:
+Edit images, or generate using reference images. The bundled legacy still-image adapter calls `POST https://chatgpt.com/backend-api/codex/images/edits` with the images inlined as data URLs. It takes every `generate_image` parameter, plus:
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -117,6 +117,43 @@ Edit images, or generate using reference images. The server calls `POST https://
 Image 1: add a tiny woven straw hat on top of the cactus, tilted slightly.
 Keep the cactus, flowers, pot, outline and transparent background exactly unchanged.
 ```
+
+## Native GIF animation (provider-dependent)
+
+> [!IMPORTANT]
+> **Unreleased readiness, not live GIF access.** The bundled legacy provider has `native_animation.generate=false` and `native_animation.edit=false` in `imagegen://capabilities`. Its MCP schemas omit GIF controls and reject `output_format: "gif"` or `gif` options. A `.gif` output path or CLI GIF request also fails closed before references are loaded or any generation request is sent. No configuration flag, credentials or fallback can turn the legacy adapter into an animation provider. Only a deliberately supplied adapter with independently supported native animation may advertise that capability; the implementation is currently validated with a synthetic offline adapter. [Issue #16](https://github.com/ShalomObongo/codex-imagegen-mcp/issues/16) remains open.
+
+When the selected adapter explicitly advertises support for the requested operation (`generate` or `edit`), its tool schema adds the following controls. They are not available with the shipped legacy provider.
+
+| Parameter | Accepted values | Default |
+|---|---|---|
+| `output_format` | `gif`, or use `.gif` in `output_path` or provide `gif` options | PNG for ordinary still-image requests |
+| `gif` | Object, e.g. `{ "frame_count": 9, "frame_duration_ms": 200 }`; `{}` requests defaults | Omitted |
+| `gif.frame_count` | Integer from 2–16 | 9 |
+| `gif.frame_duration_ms` | Integer from 20–2000, rounded to the nearest 10 ms | 200 |
+| `n` | Exactly `1` for GIF requests | 1 |
+
+For a capable adapter, `edit_image` can guide a new animation using still-image references (PNG, JPEG or WebP). GIF files/IDs are **not** supported as edit inputs. GIF options and an explicit PNG/JPEG destination conflict. This is native prompt-to-GIF, not local frame assembly, and it never renames a still image with a `.gif` extension or flattens an animated response.
+
+The original GIF bytes are saved losslessly with `.gif`, `image/gif`, SHA-256 verification, a scoped ID and history entry. The optional preview is a **static first frame** JPEG, not a motion preview; open the full saved file to review animation. `imagegen://images/{id}` returns exact file bytes through 6 MiB inclusive; larger valid assets return a static JPEG preview instead, leaving the full original file on disk.
+
+Actual decoded animation properties are reported in `structuredContent.images[].animation` (or `unsaved[].animation` when the selected save fails), as well as in scoped history if enabled. Example from a **synthetic** three-frame fixture:
+
+```json
+{
+  "animation": {
+    "frame_count": 3,
+    "frame_durations_ms": [250, 250, 250],
+    "frame_duration_ms": 250,
+    "duration_ms": 750,
+    "loop_count": 0
+  }
+}
+```
+
+`frame_duration_ms` is omitted when actual frame delays differ; `duration_ms` is the sum of encoded delays for one pass. `loop_count` is the encoded loop extension value (`0` means infinite looping, omitted if no marker). A valid result with timing/frame count different from the request or no infinite-loop marker is preserved with a warning, not regenerated. Unsupported, malformed, static, oversized or invalid-timing GIFs fail without flattening or automatic retry. The decoder validates GIF headers, complete LZW raster data, palettes, interlace, disposal, frame rectangles and transparency. Bounds: 64 MiB encoded, 16 frames, 16,384 pixels per edge, 24 million pixels per logical canvas, 48 million aggregate logical-canvas pixels, and one million GIF sub-blocks. Frame delays for generated animation must be 20–2000 ms. The decoder rejects truncated/malformed data, unsupported rendering/control extensions and trailing bytes.
+
+The CLI parses `--gif`, `--format gif`, `--frame-count <2-16>` and `--frame-duration-ms <20-2000>` and fails closed with the bundled provider. The [official OpenAI native GIF API documentation](https://developers.openai.com/api/docs/guides/image-generation#generate-animated-gif-output) is for a separate, authorized API project. No such adapter or billing setup is shipped.
 
 ## remove_background
 
@@ -189,7 +226,7 @@ The ChatGPT request id (`x-codex-imagegen-request-id`) is appended when availabl
 |---|---|---|
 | `imagegen://capabilities` | `application/json` | Offline provider/capability profile; no entitlement check. |
 | `imagegen://history` | `application/json` | Up to 50 visible scoped entries, newest first, subject to history mode. |
-| `imagegen://images/{id}` | image blob | Verified in-scope, unchanged artifact, or bounded preview when too large for an inline blob. Legacy/changed IDs require explicit file selection. |
+| `imagegen://images/{id}` | image blob | Verified in-scope, unchanged artifact bytes up to 6 MiB, or a static JPEG preview above that threshold. GIF originals retain all frames on disk. Legacy/changed IDs require explicit file selection. |
 | `imagegen://skill/SKILL.md`, `imagegen://skill/references/*.md` | `text/markdown` | The bundled skill, for clients without Agent Skills support |
 
 History is appended to `$CODEX_IMAGEGEN_HOME/history.jsonl` unless off; metadata mode strips prompts/input labels from new writes and reads. These modes do not retroactively erase records or imply provider retention settings.

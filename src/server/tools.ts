@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import * as z from "zod/v4";
 import { MAX_INPUT_IMAGES, MAX_VARIANTS } from "../constants.js";
+import { ANIMATION_LIMITS, type AnimationOptions } from "../backend/provider.js";
 import { describeError, ImagegenError, toImagegenError } from "../errors.js";
 import { ASPECT_RATIOS, runGeneration, type GenerationRequest, type GenerationResult, type SavedImage } from "../generation.js";
 import { runRemoveBackground } from "../remove-background.js";
@@ -50,6 +51,27 @@ const outputFormatField = z
   .optional()
   .describe("File format: png (default) or jpeg (converted locally; cannot be transparent). Inferred from output_path's extension when given.");
 
+const gifField = z.strictObject({
+  frame_count: z.number().int().min(ANIMATION_LIMITS.minFrames).max(ANIMATION_LIMITS.maxFrames).optional().describe("2–16 frames; default 9."),
+  frame_duration_ms: z.number().int().min(ANIMATION_LIMITS.minFrameDurationMs).max(ANIMATION_LIMITS.maxFrameDurationMs).optional().describe("20–2000 milliseconds per frame; default 200, rounded to nearest 10ms."),
+}).optional().describe("Request native animated GIF output. {} uses defaults. One animation per call (n=1). Do not use with PNG/JPEG output.");
+
+function formatFields(nativeAnimation: boolean) {
+  return nativeAnimation ? {
+    output_path: outputPathField.describe("Where to save: .png/.jpg/.jpeg/.gif file or directory. GIF output is preserved losslessly; existing files are protected unless overwrite=true."),
+    output_format: z.enum(["png", "jpeg", "gif"]).optional().describe("PNG (default), JPEG, or native animated GIF. A .gif path or gif options also requests GIF; n=1."),
+    gif: gifField,
+  } : { output_path: outputPathField, output_format: outputFormatField };
+}
+
+const animationSchema = z.object({
+  frame_count: z.number().int().min(2).max(16),
+  frame_durations_ms: z.array(z.number().int().min(20).max(2000)).min(2).max(16),
+  frame_duration_ms: z.number().int().min(20).max(2000).optional(),
+  duration_ms: z.number().int().positive(),
+  loop_count: z.number().int().min(0).max(65535).optional().describe("0 = infinite loop. Absent = no explicit loop extension."),
+});
+
 const overwriteField = z.boolean().default(false).describe("Replace an existing file at output_path (default false).");
 
 const previewField = z
@@ -66,6 +88,7 @@ const savedImageSchema = z.object({
   height: z.number().int().optional(),
   background: z.string().optional(),
   transparent: z.boolean().optional(),
+  animation: animationSchema.optional(),
   request_id: z.string().optional(),
   generation_id: z.string().optional(),
   sha256: z.string().optional(),
@@ -78,9 +101,10 @@ const generationOutputShape = {
   images: z.array(savedImageSchema).describe("Saved images (full resolution)."),
   prompt: z.string().describe("The exact prompt sent to the image service."),
   elapsed_ms: z.number(),
+  provider: z.string().optional(),
   failures: z.array(z.string()).describe("Errors for variants that failed (partial success)."),
   warnings: z.array(z.string()),
-  unsaved: z.array(z.object({ mime_type: z.string(), bytes: z.number(), reason: z.string(), request_id: z.string().optional() })).optional(),
+  unsaved: z.array(z.object({ mime_type: z.string(), bytes: z.number(), reason: z.string(), request_id: z.string().optional(), animation: animationSchema.optional() })).optional(),
   failure_details: z.array(z.object({ kind: z.string(), message: z.string(), limit_id: z.string().optional(), resets_at: z.number().optional(), request_id: z.string().optional() })).optional(),
 };
 
@@ -91,8 +115,8 @@ function errorResult(err: ImagegenError, others: readonly ImagegenError[] = []):
 
 function imageLine(s: SavedImage, index: number, total: number): string {
   const dims = s.width && s.height ? `${s.width}×${s.height}` : "unknown size";
-  const format = s.mimeType === "image/jpeg" ? "JPEG" : "PNG";
-  const bg =
+  const format = s.mimeType === "image/gif" ? "animated GIF" : s.mimeType === "image/jpeg" ? "JPEG" : "PNG";
+  const bg = s.animation ? (s.transparent ? "transparency verified in animation" : "no transparent pixels in decoded animation") :
     s.transparent === true
       ? "transparent background (alpha verified)"
       : s.transparent === false
@@ -100,14 +124,15 @@ function imageLine(s: SavedImage, index: number, total: number): string {
         : s.background === "transparent"
           ? "transparent background"
           : "opaque background";
-  return `${total > 1 ? `${index + 1}. ` : ""}${s.path} — ${dims} ${format}, ${formatBytes(s.bytes)}, ${bg} (id ${s.id})`;
+  const animation = s.animation ? `, ${s.animation.frame_count} frames, ${s.animation.duration_ms}ms per pass, ${s.animation.loop_count === 0 ? "infinite loop" : s.animation.loop_count === undefined ? "no explicit loop" : `loop count ${s.animation.loop_count}`}` : "";
+  return `${total > 1 ? `${index + 1}. ` : ""}${s.path} — ${dims} ${format}, ${formatBytes(s.bytes)}, ${bg}${animation} (id ${s.id})`;
 }
 
 function generationResultToTool(result: GenerationResult, req: GenerationRequest): CallToolResult {
   const verb = req.tool === "edit_image" ? "Edited" : "Generated";
   const count = result.saved.length;
   const lines = [
-    `${verb} ${count + result.unsaved.length} image(s), saved ${count}, in ${formatSeconds(result.elapsedMs)}. Provider: legacy Codex compatibility (not an officially supported third-party API).`,
+    `${verb} ${count + result.unsaved.length} image(s), saved ${count}, in ${formatSeconds(result.elapsedMs)}. Provider: ${result.providerLabel}.`,
     ...result.saved.map((s, i) => imageLine(s, i, result.saved.length)),
   ];
   if (result.failures.length > 0) {
@@ -116,6 +141,7 @@ function generationResultToTool(result: GenerationResult, req: GenerationRequest
   for (const w of result.warnings) lines.push(`Warning: ${w}`);
   for (const u of result.unsaved) lines.push(u.reason + (u.requestId ? ` Request ID: ${u.requestId}` : ""));
   const previews = [...result.saved, ...result.unsaved].filter((s) => s.preview);
+  if ([...result.saved, ...result.unsaved].some((s) => s.animation)) lines.push("GIF previews are static first frames only; open the saved full animation to inspect motion and timing.");
   if (previews.length > 0) {
     lines.push(
       `${previews.length === 1 ? "A downscaled preview is" : "Downscaled previews are"} attached${previews.some((p) => p.preview?.transparent) ? " (transparent areas shown as a checkerboard)" : ""}. Check subject, composition, text and constraints before finishing.`,
@@ -143,13 +169,15 @@ function generationResultToTool(result: GenerationResult, req: GenerationRequest
         if (s.serviceSize) o.service_size = s.serviceSize;
         if (s.serviceQuality) o.service_quality = s.serviceQuality;
         if (s.metadata) o.image_metadata = s.metadata;
+        if (s.animation) o.animation = s.animation;
         return o;
       }),
       prompt: result.promptSent,
       elapsed_ms: result.elapsedMs,
+      provider: result.provider,
       failures: result.failures.map((f) => f.message),
       warnings: result.warnings,
-      unsaved: result.unsaved.map((u) => ({ mime_type: u.mimeType, bytes: u.bytes, reason: u.reason, ...(u.requestId ? { request_id: u.requestId } : {}) })),
+      unsaved: result.unsaved.map((u) => ({ mime_type: u.mimeType, bytes: u.bytes, reason: u.reason, ...(u.requestId ? { request_id: u.requestId } : {}), ...(u.animation ? { animation: u.animation } : {}) })),
       failure_details: result.failures.map((f) => ({ kind: f.kind, message: f.message, ...(typeof f.details.limitId === "string" ? { limit_id: f.details.limitId } : {}), ...(typeof f.details.resetsAt === "number" ? { resets_at: f.details.resetsAt } : {}), ...(typeof f.details.requestId === "string" ? { request_id: f.details.requestId } : {}) })),
     },
   };
@@ -173,12 +201,16 @@ async function runGenerationTool(ctx: ToolContext, req: GenerationRequest, extra
 }
 
 export function registerTools(server: McpServer, ctx: ToolContext): void {
+  const provider = ctx.images.capabilities;
+  const gifGuidance = (available: boolean) => available
+    ? " Native GIF animation is available with this adapter: request output_format=gif, .gif output_path, or gif options, n=1. Full animation is saved; preview is static."
+    : " Native animated GIF output is unavailable with this provider. No paid fallback.";
   server.registerTool(
     "generate_image",
     {
       title: "Generate image",
       description:
-        "Generate a new raster image (photo, illustration, texture, sprite, mockup, icon, product shot…) from a text prompt, through the legacy Codex compatibility path (third-party access is unverified; no paid fallback). Saves the full-resolution file and returns its path plus a preview. The service chooses resolution and quality; steer orientation with aspect_ratio or in the prompt. Use background=\"transparent\" for assets that need real alpha. Typically takes 15-60 s.",
+        `Generate a new raster image (photo, illustration, texture, sprite, mockup, icon, product shot…) from a text prompt through ${provider.label}. Saves the full-resolution file and returns its path plus a preview. The service chooses resolution and quality; steer orientation with aspect_ratio or in the prompt. Use background="transparent" for assets that need real alpha. Typically takes 15-60 s.${gifGuidance(provider.nativeAnimation.generate)}`,
       inputSchema: z.strictObject({
         prompt: z
           .string()
@@ -188,8 +220,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
         aspect_ratio: aspectRatioField,
         background: backgroundField,
         n: nField,
-        output_path: outputPathField,
-        output_format: outputFormatField,
+        ...formatFields(provider.nativeAnimation.generate),
         overwrite: overwriteField,
         include_preview: previewField,
       }),
@@ -208,6 +239,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       };
       if (args.output_path) req.outputPath = args.output_path;
       if (args.output_format) req.outputFormat = args.output_format;
+      if ("gif" in args && args.gif !== undefined) req.gif = args.gif as AnimationOptions;
       return runGenerationTool(ctx, req, extra);
     },
   );
@@ -216,7 +248,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     "edit_image",
     {
       title: "Edit image",
-      description: `Edit or transform existing images, or create a new image guided by reference images, through the legacy Codex compatibility path (access is unverified). Pass 1-${MAX_INPUT_IMAGES} images; refer to them in the prompt as Image 1, Image 2… (Image 1 is the primary edit target). State exactly what must change AND what must stay unchanged. Good for background replacement or removal, object removal/insertion, restyling, relighting, text localization, compositing and sketch-to-render. The input file is never modified; the result is saved as a new file.`,
+      description: `Edit or transform existing images, or create a new image guided by reference images, through ${provider.label}. Pass 1-${MAX_INPUT_IMAGES} images; refer to them in the prompt as Image 1, Image 2… (Image 1 is the primary edit target). State exactly what must change AND what must stay unchanged. Good for background replacement or removal, object removal/insertion, restyling, relighting, text localization, compositing and sketch-to-render. The input file is never modified; the result is saved as a new file.${gifGuidance(provider.nativeAnimation.edit)}`,
       inputSchema: z.strictObject({
         images: z
           .array(z.string().min(1))
@@ -232,8 +264,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
         aspect_ratio: aspectRatioField,
         background: backgroundField,
         n: nField,
-        output_path: outputPathField,
-        output_format: outputFormatField,
+        ...formatFields(provider.nativeAnimation.edit),
         overwrite: overwriteField,
         include_preview: previewField,
       }),
@@ -254,6 +285,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       if (args.image_ids) req.imageIds = args.image_ids;
       if (args.output_path) req.outputPath = args.output_path;
       if (args.output_format) req.outputFormat = args.output_format;
+      if ("gif" in args && args.gif !== undefined) req.gif = args.gif as AnimationOptions;
       return runGenerationTool(ctx, req, extra);
     },
   );
