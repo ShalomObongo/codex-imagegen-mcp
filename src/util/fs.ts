@@ -25,17 +25,15 @@ export async function writeFileAtomic(file: string, data: string | Uint8Array, m
   const dir = path.dirname(file);
   await ensureDir(dir);
   const tmp = path.join(dir, `.${path.basename(file)}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`);
-  const handle = await fs.open(tmp, "w", mode);
+  const handle = await fs.open(tmp, "wx", mode);
   try {
-    await handle.writeFile(data);
-    // Set the mode before the rename (umask may have narrowed it), so the file is final the
-    // moment it becomes visible and nothing else awaits after that.
-    await handle.chmod(mode).catch(() => undefined);
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
-  try {
+    try {
+      await handle.writeFile(data);
+      await handle.chmod(mode).catch(() => undefined);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
     await fs.rename(tmp, file);
   } catch (err) {
     await fs.rm(tmp, { force: true }).catch(() => undefined);
@@ -83,7 +81,7 @@ export async function withFileLock<T>(lockPath: string, fn: () => Promise<T>, op
   await ensureDir(path.dirname(lockPath));
   async function waitForLock(cause?: unknown): Promise<void> {
     if (Date.now() >= deadline) {
-      throw new ImagegenError("internal", `Timed out waiting for the credentials lock (${lockPath}). Verify no other process is signing in before removing an abandoned lock.`, cause instanceof Error ? { cause } : {});
+      throw new ImagegenError("internal", `Timed out waiting for the credentials lock (${lockPath}). Verify no other process is signing in before removing an abandoned lock or its .reclaim sidecar.`, cause instanceof Error ? { cause } : {});
     }
     await sleep(Math.min(40 + Math.floor(Math.random() * 80), Math.max(1, deadline - Date.now())));
   }
@@ -110,14 +108,30 @@ export async function withFileLock<T>(lockPath: string, fn: () => Promise<T>, op
       // An old timestamp does not make an existing live owner stale.
       const stale = typeof owner?.pid === "number" ? !isPidAlive(owner.pid) : Date.now() - stat.mtimeMs > staleMs;
       if (stale) {
-        // Check identity again so a release/reacquisition is less likely to be mistaken
-        // for the obsolete lock. The existing on-disk lock convention stays compatible.
-        const current = await fs.stat(lockPath).catch(() => undefined);
-        if (current && current.ino === stat.ino && current.mtimeMs === stat.mtimeMs) {
-          await fs.rm(lockPath, { force: true }).catch((removeErr: unknown) => {
-            const removeCode = (removeErr as NodeJS.ErrnoException).code;
-            if (removeCode !== "EPERM" && removeCode !== "EBUSY") throw removeErr;
-          });
+        // Serialize stale reapers separately. Two waiters must not both unlink a stale
+        // observation and accidentally remove a newly acquired lock. A crash while reclaiming
+        // can leave this sidecar; fail closed rather than removing it speculatively.
+        const reclaimPath = `${lockPath}.reclaim`;
+        let reclaim;
+        try {
+          reclaim = await fs.open(reclaimPath, "wx", 0o600);
+        } catch (reclaimErr) {
+          const code = (reclaimErr as NodeJS.ErrnoException).code;
+          if (code !== "EEXIST" && code !== "EPERM" && code !== "EBUSY") throw reclaimErr;
+          await waitForLock(reclaimErr);
+          continue;
+        }
+        try {
+          const current = await fs.stat(lockPath).catch(() => undefined);
+          if (current && current.ino === stat.ino && current.mtimeMs === stat.mtimeMs) {
+            await fs.rm(lockPath, { force: true }).catch((removeErr: unknown) => {
+              const removeCode = (removeErr as NodeJS.ErrnoException).code;
+              if (removeCode !== "EPERM" && removeCode !== "EBUSY") throw removeErr;
+            });
+          }
+        } finally {
+          try { await reclaim.close(); }
+          finally { await fs.rm(reclaimPath, { force: true }).catch(() => undefined); }
         }
       }
       await waitForLock(err);

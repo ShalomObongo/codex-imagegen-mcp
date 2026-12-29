@@ -178,6 +178,22 @@ describe("file lock", () => {
     assert.equal(await fs.readFile(lock, "utf8"), owner);
   });
 
+  test("concurrent waiters reclaim a dead lock without removing a newly acquired lock", async () => {
+    const dir = await tempDir();
+    const lock = path.join(dir, "stale.lock");
+    await fs.writeFile(lock, JSON.stringify({ pid: 2 ** 22 + 12345, at: Date.now() }));
+    let active = 0, maxActive = 0, calls = 0;
+    await Promise.all(Array.from({ length: 12 }, () => withFileLock(lock, async () => {
+      active++; maxActive = Math.max(maxActive, active); calls++;
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      active--;
+    })));
+    assert.equal(calls, 12);
+    assert.equal(maxActive, 1);
+    await assert.rejects(fs.stat(lock));
+    await assert.rejects(fs.stat(`${lock}.reclaim`));
+  });
+
   test("breaks a stale lock left by a dead process", async () => {
     const dir = await tempDir();
     const lock = path.join(dir, "x.lock");
