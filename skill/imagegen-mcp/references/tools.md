@@ -32,7 +32,7 @@ Edit images, or generate with reference images. The bundled legacy still-image a
 - **Inputs:** the input files are never modified.
 - **Iterating:** select a previous saved ID or output path as Image 1. Changed or out-of-scope IDs fail closed.
 
-## Native animation (provider-dependent, unreleased readiness)
+## Native animation (provider-dependent, v0.3.1 readiness)
 
 The bundled legacy provider does **not** support GIF generation/editing. Check the offline `imagegen://capabilities` (`native_animation.generate` or `.edit`) and actual operation schema. Legacy schemas omit GIF controls; `.gif` output paths and CLI animation options fail closed before a generation request. No live native GIF-capable provider is included; only offline synthetic adapter tests validate the shared engine. No hidden flags, alternate private routes, or automatic paid fallback.
 

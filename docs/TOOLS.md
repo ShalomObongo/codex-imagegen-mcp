@@ -4,7 +4,7 @@
 
 # Tools
 
-See [desktop compatibility](DESKTOP-COMPATIBILITY.md) for current scope, the offline `imagegen://capabilities` resource, `image_ids` edits (mutually exclusive with `images`), optional history privacy modes, and saved/unsaved result handling. Legacy backend access is unverified. GIF and additional renderer controls remain unavailable with the bundled legacy provider. The unreleased shared engine implements provider-neutral native GIF readiness; it is not a new live provider.
+See [desktop compatibility](DESKTOP-COMPATIBILITY.md) for current scope, the offline `imagegen://capabilities` resource, `image_ids` edits (mutually exclusive with `images`), optional history privacy modes, and saved/unsaved result handling. Legacy backend access is unverified. GIF and additional renderer controls remain unavailable with the bundled legacy provider. The shared engine in v0.3.1 implements provider-neutral native GIF readiness; it is not a new live provider.
 
 The server exposes **five tools**, four resource categories and two **prompts**. Read `imagegen://capabilities` offline before selecting a feature. This page documents every parameter, every result field and every error.
 
@@ -121,7 +121,7 @@ Keep the cactus, flowers, pot, outline and transparent background exactly unchan
 ## Native GIF animation (provider-dependent)
 
 > [!IMPORTANT]
-> **Unreleased readiness, not live GIF access.** The bundled legacy provider has `native_animation.generate=false` and `native_animation.edit=false` in `imagegen://capabilities`. Its MCP schemas omit GIF controls and reject `output_format: "gif"` or `gif` options. A `.gif` output path or CLI GIF request also fails closed before references are loaded or any generation request is sent. No configuration flag, credentials or fallback can turn the legacy adapter into an animation provider. Only a deliberately supplied adapter with independently supported native animation may advertise that capability; the implementation is currently validated with a synthetic offline adapter. [Issue #16](https://github.com/ShalomObongo/codex-imagegen-mcp/issues/16) remains open.
+> **v0.3.1 readiness, not live GIF access.** The bundled legacy provider has `native_animation.generate=false` and `native_animation.edit=false` in `imagegen://capabilities`. Its MCP schemas omit GIF controls and reject `output_format: "gif"` or `gif` options. A `.gif` output path or CLI GIF request also fails closed before references are loaded or any generation request is sent. No configuration flag, credentials or fallback can turn the legacy adapter into an animation provider. Only a deliberately supplied adapter with independently supported native animation may advertise that capability; the implementation is currently validated with a synthetic offline adapter. [Issue #16](https://github.com/ShalomObongo/codex-imagegen-mcp/issues/16) remains open.
 
 When the selected adapter explicitly advertises support for the requested operation (`generate` or `edit`), its tool schema adds the following controls. They are not available with the shipped legacy provider.
 

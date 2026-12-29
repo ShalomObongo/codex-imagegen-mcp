@@ -40,7 +40,7 @@
 
 [Compatibility and migration details →](docs/DESKTOP-COMPATIBILITY.md) · [Changelog →](CHANGELOG.md)
 
-### Native GIF animation readiness (unreleased)
+### Native GIF animation readiness (v0.3.1)
 
 The shared image engine can now validate, preserve and deliver an animated GIF from an adapter that explicitly supports native animation. The bundled legacy Codex provider **still cannot generate GIFs**: its normal schema only exposes PNG/JPEG, GIF requests fail before network access, and no experimental flags, private endpoint changes, credentials, API-key provider or paid fallback are introduced. The animation path is exercised using a synthetic offline provider. No live native GIF generation has been verified; [issue #16](https://github.com/ShalomObongo/codex-imagegen-mcp/issues/16) remains open.
 

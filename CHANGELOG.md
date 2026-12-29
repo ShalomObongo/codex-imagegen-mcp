@@ -11,6 +11,9 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Changed
 - Inline artifact resources limit raw blobs to 6 MiB (larger valid assets use static previews without altering originals), to leave room for base64 expansion.
 
+### Fixed
+- Accept the single zero padding byte emitted by FFmpeg at byte-aligned GIF LZW end-of-information, while still validating exact pixel count, end code, block terminator and payload bounds.
+
 ## [0.3.0] - 2026-12-29
 
 ### Security
