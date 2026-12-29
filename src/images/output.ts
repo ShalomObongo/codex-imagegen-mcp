@@ -3,7 +3,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { expandHome } from "../config.js";
 import { ImagegenError } from "../errors.js";
-import { ensureDir } from "../util/fs.js";
+import { verifyRelativePath } from "./bounds.js";
+import { ensureDir, writeFileAtomic } from "../util/fs.js";
 
 export type OutputFormat = "png" | "jpeg";
 
@@ -73,6 +74,7 @@ export async function planOutputs(o: PlanOptions): Promise<PlannedOutput[]> {
 
   const raw = o.outputPath.trim();
   const resolved = path.resolve(o.baseDir, expandHome(raw));
+  await verifyRelativePath(o.baseDir, raw, resolved);
   const endsWithSep = /[\\/]$/.test(raw);
   const isDir = endsWithSep || (await fs.stat(resolved).then((s) => s.isDirectory()).catch(() => false));
   if (isDir) {
@@ -107,18 +109,32 @@ export async function planOutputs(o: PlanOptions): Promise<PlannedOutput[]> {
 export async function writeImageFile(target: string, data: Uint8Array, overwrite: boolean): Promise<string> {
   await ensureDir(path.dirname(target), 0o755);
   if (overwrite) {
-    await fs.writeFile(target, data, { mode: 0o644 });
+    // Replace the directory entry rather than writing through a symlink or hardlink.
+    await writeFileAtomic(target, data, 0o644);
     return target;
   }
   const ext = path.extname(target);
   const stem = target.slice(0, target.length - ext.length);
   for (let n = 1; n < 1000; n++) {
     const candidate = n === 1 ? target : `${stem}-${n}${ext}`;
+    let handle;
     try {
-      await fs.writeFile(candidate, data, { flag: "wx", mode: 0o644 });
-      return candidate;
+      handle = await fs.open(candidate, "wx", 0o644);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+      continue;
+    }
+    try {
+      try {
+        await handle.writeFile(data);
+      } finally {
+        await handle.close();
+      }
+      return candidate;
+    } catch (err) {
+      // Only clean the file we exclusively created, not an existing conflicting path.
+      await fs.rm(candidate, { force: true }).catch(() => undefined);
+      throw err;
     }
   }
   throw new ImagegenError("internal", `Could not find a free file name next to ${target}.`);

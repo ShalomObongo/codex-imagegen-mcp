@@ -3,9 +3,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expandHome } from "../config.js";
 import { MAX_INPUT_IMAGE_BYTES } from "../constants.js";
-import { ImagegenError, toImagegenError } from "../errors.js";
+import { ImagegenError } from "../errors.js";
 import { formatBytes } from "../util/format.js";
-import { anySignal } from "../util/http.js";
+import { anySignal, readResponseBytes } from "../util/http.js";
+import { checkRaster, readFileBounded, verifyRelativePath } from "./bounds.js";
 import { imageDimensions, sniffImageMime, type ImageMime } from "./codec.js";
 
 /** Formats the image endpoints accept as inputs. */
@@ -41,6 +42,7 @@ function finish(bytes: Buffer, label: string, maxBytes: number, filePath?: strin
   if (!ACCEPTED.has(mimeType)) {
     throw new ImagegenError("unsupported", `Input ${label} is ${mimeType}; only PNG, JPEG and WebP are accepted. Convert it to PNG first.`);
   }
+  checkRaster(bytes);
   const loaded: LoadedImage = { bytes, mimeType, label, dataUrl: `data:${mimeType};base64,${bytes.toString("base64")}` };
   if (filePath) loaded.path = filePath;
   const dims = imageDimensions(bytes);
@@ -65,27 +67,31 @@ export async function loadImageRef(ref: string, baseDir: string, options: LoadOp
     if (!m || !/;base64/i.test(m[2] ?? "")) {
       throw new ImagegenError("invalid_input", "Data URLs must be base64-encoded (data:image/png;base64,…).");
     }
-    return finish(Buffer.from(m[3] ?? "", "base64"), "data URL", maxBytes);
+    const encoded = m[3] ?? "";
+    if (encoded.length > Math.ceil(maxBytes / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new ImagegenError("invalid_input", "Invalid or oversized base64 image.");
+    return finish(Buffer.from(encoded, "base64"), "data URL", maxBytes);
   }
 
   if (/^https?:\/\//i.test(value)) {
+    const label = "remote image URL";
     const fetchImpl = options.fetchImpl ?? fetch;
     let res: Response;
     try {
       res = await fetchImpl(value, { signal: anySignal(options.signal, AbortSignal.timeout(60_000)) ?? null, redirect: "follow" });
     } catch (err) {
-      throw toImagegenError(err, "network");
+      throw new ImagegenError("network", "Could not download the remote image.", { cause: err });
     }
-    if (!res.ok) throw new ImagegenError("invalid_input", `Could not download ${value} (HTTP ${res.status}).`);
+    if (!res.ok) throw new ImagegenError("invalid_input", `Could not download ${label} (HTTP ${res.status}).`);
     const declared = Number(res.headers.get("content-length") ?? "0");
     if (declared > maxBytes) {
       await res.body?.cancel().catch(() => undefined);
-      throw new ImagegenError("invalid_input", `Image at ${value} is ${formatBytes(declared)}; the limit is ${formatBytes(maxBytes)}.`);
+      throw new ImagegenError("invalid_input", `Image at ${label} is ${formatBytes(declared)}; the limit is ${formatBytes(maxBytes)}.`);
     }
-    return finish(Buffer.from(await res.arrayBuffer()), value, maxBytes);
+    return finish(await readResponseBytes(res, maxBytes), label, maxBytes);
   }
 
   const localPath = /^file:\/\//i.test(value) ? fileURLToPath(value) : path.resolve(baseDir, expandHome(value));
+  if (!/^file:\/\//i.test(value)) await verifyRelativePath(baseDir, value, localPath);
   let stat;
   try {
     stat = await fs.stat(localPath);
@@ -99,5 +105,5 @@ export async function loadImageRef(ref: string, baseDir: string, options: LoadOp
       `Input image ${localPath} is ${formatBytes(stat.size)}; the limit is ${formatBytes(maxBytes)}. Downscale or recompress it first.`,
     );
   }
-  return finish(await fs.readFile(localPath), localPath, maxBytes, localPath);
+  return finish(await readFileBounded(localPath, maxBytes), localPath, maxBytes, localPath);
 }

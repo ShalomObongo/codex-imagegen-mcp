@@ -4,6 +4,9 @@
 
 # Backend
 
+> [!WARNING]
+> The original research below is historical, not a verified current service contract. See the [installed desktop compatibility baseline](DESKTOP-COMPATIBILITY.md) and [OpenAI’s current limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations). Do not treat historical endpoint behavior as officially supported access or bypass service restrictions.
+
 How the image generation in OpenAI Codex really works. These findings come from taking apart the Codex desktop app and its bundled CLI, reading the matching open-source code, and measuring the live service. Nothing here is guessed; unmeasured points are marked as such.
 
 > [!NOTE]

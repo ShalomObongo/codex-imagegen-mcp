@@ -3,6 +3,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { ResourceTemplate, type McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ErrorCode, McpError, type ReadResourceResult } from "@modelcontextprotocol/sdk/types.js";
+import { CAPABILITIES } from "../backend/capabilities.js";
 import { SKILL_SOURCE_DIR } from "../constants.js";
 import { buildPreview } from "../images/preview.js";
 import type { ToolContext } from "./context.js";
@@ -24,6 +25,10 @@ export function skillFiles(dir = SKILL_SOURCE_DIR): [string, string][] {
 }
 
 export function registerResources(server: McpServer, ctx: ToolContext): void {
+  server.registerResource("capabilities", "imagegen://capabilities", {
+    title: "Image compatibility capabilities (offline)", description: "Static capability profile; does not promise access or probe credentials.", mimeType: "application/json",
+  }, async (uri) => ({ contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(CAPABILITIES, null, 2) }] }));
+
   server.registerResource(
     "history",
     "imagegen://history",
@@ -33,7 +38,7 @@ export function registerResources(server: McpServer, ctx: ToolContext): void {
       mimeType: "application/json",
     },
     async (uri): Promise<ReadResourceResult> => ({
-      contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(await ctx.history.list(50), null, 2) }],
+      contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(await ctx.history.listScoped(await ctx.workspace.baseDir(), ctx.config.outputDir, 50), null, 2) }],
     }),
   );
 
@@ -41,7 +46,7 @@ export function registerResources(server: McpServer, ctx: ToolContext): void {
     "image",
     new ResourceTemplate("imagegen://images/{id}", {
       list: async () => ({
-        resources: (await ctx.history.list(25)).map((e) => ({
+        resources: (await ctx.history.listScoped(await ctx.workspace.baseDir(), ctx.config.outputDir, 25)).filter((e) => e.workspace_id && e.sha256).map((e) => ({
           uri: `imagegen://images/${e.id}`,
           name: path.basename(e.path),
           mimeType: e.mime_type,
@@ -52,14 +57,13 @@ export function registerResources(server: McpServer, ctx: ToolContext): void {
     { title: "Generated image", description: "A previously saved image, by id (see imagegen://history).", mimeType: "image/png" },
     async (uri, variables): Promise<ReadResourceResult> => {
       const id = String(variables.id ?? "");
-      const entry = await ctx.history.get(id);
-      if (!entry) throw new McpError(ErrorCode.InvalidParams, `Unknown image id: ${id}`);
-      let bytes: Buffer;
+      let resolved;
       try {
-        bytes = await fsp.readFile(entry.path);
+        resolved = await ctx.history.resolveArtifact(id, await ctx.workspace.baseDir(), ctx.config.outputDir);
       } catch {
-        throw new McpError(ErrorCode.InvalidParams, `The file for ${id} no longer exists: ${entry.path}`);
+        throw new McpError(ErrorCode.InvalidParams, "Unknown image id, changed, legacy or out-of-workspace artifact. Select the file explicitly if intended.");
       }
+      const { entry, bytes } = resolved;
       if (bytes.length <= MAX_BLOB_BYTES) {
         return { contents: [{ uri: uri.href, mimeType: entry.mime_type, blob: bytes.toString("base64") }] };
       }

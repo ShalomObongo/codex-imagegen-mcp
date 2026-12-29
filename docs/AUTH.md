@@ -4,6 +4,8 @@
 
 # Authentication
 
+> The descriptions below document legacy compatibility, not an officially supported third-party image API. Current access is unverified. See [desktop compatibility](DESKTOP-COMPATIBILITY.md); do not bypass provider restrictions. No additional authentication methods are introduced.
+
 How the Codex image tool authenticates, how this server reproduces it, and how you sign in before using it. Every protocol detail was checked against the Codex source at tag `rust-v0.155.0-alpha.16` (the build inside Codex desktop 26.917.51856) and against the live service.
 
 **On this page:** [TL;DR](#tldr) · [Credential sources](#credential-sources) · [Browser sign-in](#browser-sign-in) · [Device-code sign-in](#device-code-sign-in) · [Token storage](#token-storage) · [Refresh](#refresh) · [Request headers](#request-headers) · [Plans and workspaces](#plans-and-workspaces) · [Signing out](#signing-out) · [Troubleshooting](#troubleshooting) · [Security notes](#security-notes)

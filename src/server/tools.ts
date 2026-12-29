@@ -18,7 +18,7 @@ const backgroundField = z
   .enum(["auto", "transparent", "opaque"])
   .default("auto")
   .describe(
-    'Background: "transparent" returns a PNG with a real alpha channel (cutouts, sprites, icons, stickers, logos); "opaque" asks for a filled background (a hint — also describe the backdrop in the prompt); "auto" (default) lets the service decide.',
+    'Background: "transparent" requests a PNG with a real alpha channel (cutouts, sprites, icons, stickers, logos); "opaque" asks for a filled background (a hint — also describe the backdrop in the prompt); "auto" (default) lets the service decide.',
   );
 
 const aspectRatioField = z
@@ -35,7 +35,7 @@ const nField = z
   .max(MAX_VARIANTS)
   .default(1)
   .describe(
-    `Number of variants of this same prompt, 1-${MAX_VARIANTS} (default 1). Each variant is a separate request against the user's ChatGPT image quota. For several different assets make one call per asset instead.`,
+    `Number of variants of this same prompt, 1-${MAX_VARIANTS} (default 1). Each variant is a separate request that may consume quota. For several different assets make one call per asset instead.`,
   );
 
 const outputPathField = z
@@ -66,6 +66,12 @@ const savedImageSchema = z.object({
   height: z.number().int().optional(),
   background: z.string().optional(),
   transparent: z.boolean().optional(),
+  request_id: z.string().optional(),
+  generation_id: z.string().optional(),
+  sha256: z.string().optional(),
+  service_size: z.string().optional(),
+  service_quality: z.string().optional(),
+  image_metadata: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
 });
 
 const generationOutputShape = {
@@ -74,6 +80,8 @@ const generationOutputShape = {
   elapsed_ms: z.number(),
   failures: z.array(z.string()).describe("Errors for variants that failed (partial success)."),
   warnings: z.array(z.string()),
+  unsaved: z.array(z.object({ mime_type: z.string(), bytes: z.number(), reason: z.string(), request_id: z.string().optional() })).optional(),
+  failure_details: z.array(z.object({ kind: z.string(), message: z.string(), limit_id: z.string().optional(), resets_at: z.number().optional(), request_id: z.string().optional() })).optional(),
 };
 
 function errorResult(err: ImagegenError, others: readonly ImagegenError[] = []): CallToolResult {
@@ -88,7 +96,7 @@ function imageLine(s: SavedImage, index: number, total: number): string {
     s.transparent === true
       ? "transparent background (alpha verified)"
       : s.transparent === false
-        ? "OPAQUE (transparency was requested)"
+        ? "opaque background (alpha checked)"
         : s.background === "transparent"
           ? "transparent background"
           : "opaque background";
@@ -99,20 +107,21 @@ function generationResultToTool(result: GenerationResult, req: GenerationRequest
   const verb = req.tool === "edit_image" ? "Edited" : "Generated";
   const count = result.saved.length;
   const lines = [
-    `${verb} ${count} image${count === 1 ? "" : "s"} in ${formatSeconds(result.elapsedMs)} with the ChatGPT image service (your ChatGPT plan; no API key).`,
+    `${verb} ${count + result.unsaved.length} image(s), saved ${count}, in ${formatSeconds(result.elapsedMs)}. Provider: legacy Codex compatibility (not an officially supported third-party API).`,
     ...result.saved.map((s, i) => imageLine(s, i, result.saved.length)),
   ];
   if (result.failures.length > 0) {
     lines.push(`${result.failures.length} of ${req.n} requests failed: ${[...new Set(result.failures.map((f) => describeError(f)))].join(" | ")}`);
   }
   for (const w of result.warnings) lines.push(`Warning: ${w}`);
-  const previews = result.saved.filter((s) => s.preview);
+  for (const u of result.unsaved) lines.push(u.reason + (u.requestId ? ` Request ID: ${u.requestId}` : ""));
+  const previews = [...result.saved, ...result.unsaved].filter((s) => s.preview);
   if (previews.length > 0) {
     lines.push(
       `${previews.length === 1 ? "A downscaled preview is" : "Downscaled previews are"} attached${previews.some((p) => p.preview?.transparent) ? " (transparent areas shown as a checkerboard)" : ""}. Check subject, composition, text and constraints before finishing.`,
     );
   }
-  lines.push(
+  if (count > 0) lines.push(
     req.outputPath
       ? "Tell the user where the file(s) were saved."
       : "Saved in the image library outside the project. If this asset belongs in the project, copy it into the workspace (or call again with output_path). Tell the user where it was saved.",
@@ -128,12 +137,20 @@ function generationResultToTool(result: GenerationResult, req: GenerationRequest
         if (s.height !== undefined) o.height = s.height;
         if (s.background) o.background = s.background;
         if (s.transparent !== undefined) o.transparent = s.transparent;
+        if (s.requestId) o.request_id = s.requestId;
+        if (s.generationId) o.generation_id = s.generationId;
+        if (s.sha256) o.sha256 = s.sha256;
+        if (s.serviceSize) o.service_size = s.serviceSize;
+        if (s.serviceQuality) o.service_quality = s.serviceQuality;
+        if (s.metadata) o.image_metadata = s.metadata;
         return o;
       }),
       prompt: result.promptSent,
       elapsed_ms: result.elapsedMs,
       failures: result.failures.map((f) => f.message),
       warnings: result.warnings,
+      unsaved: result.unsaved.map((u) => ({ mime_type: u.mimeType, bytes: u.bytes, reason: u.reason, ...(u.requestId ? { request_id: u.requestId } : {}) })),
+      failure_details: result.failures.map((f) => ({ kind: f.kind, message: f.message, ...(typeof f.details.limitId === "string" ? { limit_id: f.details.limitId } : {}), ...(typeof f.details.resetsAt === "number" ? { resets_at: f.details.resetsAt } : {}), ...(typeof f.details.requestId === "string" ? { request_id: f.details.requestId } : {}) })),
     },
   };
 }
@@ -143,7 +160,7 @@ async function runGenerationTool(ctx: ToolContext, req: GenerationRequest, extra
   try {
     const baseDir = await ctx.workspace.baseDir();
     const result = await runGeneration(ctx, req, { baseDir, signal: extra.signal, onProgress: progress.update });
-    if (result.saved.length === 0) {
+    if (result.saved.length + result.unsaved.length === 0) {
       const [first, ...rest] = result.failures;
       return errorResult(first ?? new ImagegenError("internal", "No image was produced."), rest);
     }
@@ -161,8 +178,8 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "Generate image",
       description:
-        "Generate a new raster image (photo, illustration, texture, sprite, mockup, icon, product shot…) from a text prompt, using the user's ChatGPT plan — the same image service as OpenAI Codex's built-in image tool, no API key. Saves the full-resolution file and returns its path plus a preview. The service chooses resolution and quality; steer orientation with aspect_ratio or in the prompt. Use background=\"transparent\" for assets that need real alpha. Typically takes 15-60 s.",
-      inputSchema: {
+        "Generate a new raster image (photo, illustration, texture, sprite, mockup, icon, product shot…) from a text prompt, through the legacy Codex compatibility path (third-party access is unverified; no paid fallback). Saves the full-resolution file and returns its path plus a preview. The service chooses resolution and quality; steer orientation with aspect_ratio or in the prompt. Use background=\"transparent\" for assets that need real alpha. Typically takes 15-60 s.",
+      inputSchema: z.strictObject({
         prompt: z
           .string()
           .min(1)
@@ -175,7 +192,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
         output_format: outputFormatField,
         overwrite: overwriteField,
         include_preview: previewField,
-      },
+      }),
       outputSchema: generationOutputShape,
       annotations: { title: "Generate image", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
@@ -199,13 +216,14 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     "edit_image",
     {
       title: "Edit image",
-      description: `Edit or transform existing images, or create a new image guided by reference images, using the user's ChatGPT plan (no API key). Pass 1-${MAX_INPUT_IMAGES} images; refer to them in the prompt as Image 1, Image 2… (Image 1 is the primary edit target). State exactly what must change AND what must stay unchanged. Good for background replacement or removal, object removal/insertion, restyling, relighting, text localization, compositing and sketch-to-render. The input file is never modified; the result is saved as a new file.`,
-      inputSchema: {
+      description: `Edit or transform existing images, or create a new image guided by reference images, through the legacy Codex compatibility path (access is unverified). Pass 1-${MAX_INPUT_IMAGES} images; refer to them in the prompt as Image 1, Image 2… (Image 1 is the primary edit target). State exactly what must change AND what must stay unchanged. Good for background replacement or removal, object removal/insertion, restyling, relighting, text localization, compositing and sketch-to-render. The input file is never modified; the result is saved as a new file.`,
+      inputSchema: z.strictObject({
         images: z
           .array(z.string().min(1))
           .min(1)
           .max(MAX_INPUT_IMAGES)
-          .describe(`1-${MAX_INPUT_IMAGES} input images: local file paths (absolute, ~/…, or relative to the workspace root), http(s) URLs, or data:image/…;base64 URLs. PNG, JPEG or WebP, up to 15 MB each.`),
+          .describe(`1-${MAX_INPUT_IMAGES} input images: local file paths (absolute, ~/…, or relative to workspace), http(s) URLs, or data:image/…;base64 URLs. PNG/JPEG/WebP up to 15 MiB each. Use images OR image_ids.`).optional(),
+        image_ids: z.array(z.string().regex(/^img_[0-9a-f]{12}$/)).min(1).max(MAX_INPUT_IMAGES).optional().describe("Explicit unchanged artifact IDs saved by this server in the current workspace; provide either these or images, not both."),
         prompt: z
           .string()
           .min(1)
@@ -218,7 +236,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
         output_format: outputFormatField,
         overwrite: overwriteField,
         include_preview: previewField,
-      },
+      }),
       outputSchema: generationOutputShape,
       annotations: { title: "Edit image", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
@@ -226,13 +244,14 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       const req: GenerationRequest = {
         tool: "edit_image",
         prompt: args.prompt,
-        imageRefs: args.images,
         aspectRatio: args.aspect_ratio,
         background: args.background,
         n: args.n,
         overwrite: args.overwrite,
         preview: args.include_preview,
       };
+      if (args.images) req.imageRefs = args.images;
+      if (args.image_ids) req.imageIds = args.image_ids;
       if (args.output_path) req.outputPath = args.output_path;
       if (args.output_format) req.outputFormat = args.output_format;
       return runGenerationTool(ctx, req, extra);

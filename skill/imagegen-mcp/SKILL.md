@@ -1,7 +1,9 @@
 ---
 name: imagegen-mcp
-description: Generate or edit raster images (photos, illustrations, textures, sprites, icons, product shots, mockups, transparent cutouts) with the imagegen MCP tools, which use the user's ChatGPT plan through the same image service as OpenAI Codex's built-in image tool — no API key. Use when the task benefits from an AI-created bitmap, when transforming an existing image, or when deriving variants from reference images. Do not use when the result is better made as SVG/vector/HTML/CSS/canvas code or by extending an existing icon or logo system in the repo.
+description: Generate or edit raster images (photos, illustrations, textures, sprites, icons, product shots, mockups, transparent cutouts) with the imagegen MCP tools, through a legacy Codex compatibility integration (third-party access unverified; no paid API fallback). Use when the task benefits from an AI-created bitmap, when transforming an existing image, or when deriving variants from reference images. Do not use when the result is better made as SVG/vector/HTML/CSS/canvas code or by extending an existing icon or logo system in the repo.
 ---
+
+**Compatibility:** read `imagegen://capabilities` before assuming image options or access. Choose explicit `images` or `image_ids` (not both) for edits. GIF/new model selection is unavailable. Do not bypass an access denial, and do not repeat an ambiguous failed generation automatically.
 
 # Image Generation Skill (imagegen MCP)
 

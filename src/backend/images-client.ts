@@ -32,6 +32,7 @@ export interface CreatedImage {
   quality?: string;
   outputFormat?: string;
   generationId?: string;
+  metadata?: Record<string, string | number | boolean>;
   requestId?: string;
   usage?: Record<string, unknown>;
   rateLimits?: RateLimitSnapshot;
@@ -47,7 +48,7 @@ export interface ImagesClientOptions {
   timeoutMs: number;
   logger: Logger;
   fetchImpl?: typeof fetch;
-  /** Retries for 5xx / network errors (never 4xx/429). Default 2. */
+  /** Explicit opt-in retries for ambiguous failures; default 0 for generation POST, 2 for usage GET. */
   maxRetries?: number;
   retryDelaysMs?: readonly number[];
 }
@@ -99,37 +100,48 @@ export class ImagesClient {
     const { res, creds, started } = await this.send(`${this.o.baseUrl}/${endpoint}`, "POST", payload, options.signal);
     const requestId = requestIdOf(res.headers);
     const rateLimits = parseRateLimitHeaders(res.headers);
-    const { json, text } = await readBody(res);
+    const { json } = await readBody(res, Math.ceil(MAX_OUTPUT_IMAGE_BYTES / 3) * 4 + 1024 * 1024);
     const first = isRecord(json) && Array.isArray(json.data) ? (json.data[0] as unknown) : undefined;
     const b64 = isRecord(first) ? str(first.b64_json) : undefined;
     if (!b64) {
-      throw new ImagegenError("server_error", `The image service returned no image data${text ? `: ${snippet(text, 200)}` : "."}`, {
+      throw new ImagegenError("server_error", `The image service returned no image data.`, {
         details: { requestId },
-        retryable: true,
       });
     }
+    if (b64.length > Math.ceil(MAX_OUTPUT_IMAGE_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) throw new ImagegenError("server_error", "Invalid or oversized encoded image.", { details: { requestId } });
     const bytes = Buffer.from(b64, "base64");
     if (bytes.length === 0 || bytes.length > MAX_OUTPUT_IMAGE_BYTES) {
       throw new ImagegenError("server_error", `The image service returned an invalid image (${bytes.length} bytes).`, { details: { requestId } });
     }
+    const mimeType = sniffImageMime(bytes);
+    if (mimeType !== "image/png" && mimeType !== "image/jpeg") throw new ImagegenError("unsupported", "Unsupported image response format; animation and new formats are not enabled.", { details: { requestId } });
     const result: CreatedImage = {
       bytes,
-      mimeType: sniffImageMime(bytes) ?? "image/png",
+      mimeType,
       elapsedMs: Date.now() - started,
       credentialSource: creds.source,
     };
     const meta = isRecord(json) ? json : {};
     const background = str(meta.background);
-    if (background) result.background = background;
+    if (background && background.length <= 128) result.background = background;
     const size = str(meta.size);
-    if (size) result.size = size;
+    if (size && size.length <= 128) result.size = size;
     const quality = str(meta.quality);
-    if (quality) result.quality = quality;
+    if (quality && quality.length <= 128) result.quality = quality;
     const format = str(meta.output_format);
-    if (format) result.outputFormat = format;
+    if (format && format.length <= 128) result.outputFormat = format;
     if (isRecord(first)) {
       const gen = str(first.generation_id);
-      if (gen) result.generationId = gen;
+      if (gen && gen.length <= 256) result.generationId = gen;
+      // Only useful small scalar fields; never retain arbitrary server objects or credentials.
+      if (isRecord(first.image_metadata)) {
+        const selected: Record<string, string | number | boolean> = {};
+        for (const key of ["model", "output_format", "size", "quality", "width", "height"]) {
+          const value = first.image_metadata[key];
+          if ((typeof value === "string" && value.length <= 128) || (typeof value === "number" && Number.isFinite(value)) || typeof value === "boolean") selected[key] = value;
+        }
+        if (Object.keys(selected).length) result.metadata = selected;
+      }
     }
     if (requestId) result.requestId = requestId;
     if (isRecord(meta.usage)) result.usage = meta.usage;
@@ -140,7 +152,7 @@ export class ImagesClient {
   /** Current plan + quota windows (does not consume any quota). */
   async getUsage(options: { signal?: AbortSignal } = {}): Promise<UsageSnapshot & { credentialSource: CredentialSource }> {
     const { res, creds } = await this.send(this.o.usageUrl, "GET", undefined, options.signal);
-    const { json } = await readBody(res);
+    const { json } = await readBody(res, 1024 * 1024);
     return { ...parseUsageResponse(json), credentialSource: creds.source };
   }
 
@@ -150,7 +162,7 @@ export class ImagesClient {
    */
   private async send(url: string, method: "GET" | "POST", payload: string | undefined, signal: AbortSignal | undefined) {
     const fetchImpl = this.o.fetchImpl ?? fetch;
-    const maxRetries = this.o.maxRetries ?? 2;
+    const maxRetries = this.o.maxRetries ?? (method === "GET" ? 2 : 0);
     const delays = this.o.retryDelaysMs ?? DEFAULT_RETRY_DELAYS;
     let creds = await this.auth.getCredentials();
     let authRecovered = false;
@@ -198,14 +210,15 @@ export class ImagesClient {
 }
 
 function requestIdOf(headers: Headers): string | undefined {
-  return headers.get("x-codex-imagegen-request-id") ?? headers.get("x-oai-request-id") ?? headers.get("x-request-id") ?? undefined;
+  const id = headers.get("x-codex-imagegen-request-id") ?? headers.get("x-oai-request-id") ?? headers.get("x-request-id");
+  return id && id.length <= 256 ? id : undefined;
 }
 
 const POLICY_CODES = new Set(["moderation_blocked", "content_policy_violation", "safety_violation", "image_generation_user_error_moderation"]);
 
 /** Map a non-2xx backend response onto an actionable ImagegenError. */
 export async function errorFromResponse(res: Response, creds: Credentials): Promise<ImagegenError> {
-  const { json, text } = await readBody(res);
+  const { json, text } = await readBody(res, 256 * 1024).catch(() => ({ json: undefined, text: "" }));
   const status = res.status;
   const err = isRecord(json) && isRecord(json.error) ? json.error : undefined;
   const type = str(err?.type);
@@ -235,7 +248,13 @@ export async function errorFromResponse(res: Response, creds: Credentials): Prom
     );
   }
   if (status === 429) {
-    const resetsAt = num(err?.resets_at) ?? exhaustedResetAt(rateLimits);
+    const limitId = str(err?.limit_id) ?? rateLimits?.activeLimit;
+    if (limitId && limitId.length <= 128) details.limitId = limitId;
+    const normalized = limitId?.replaceAll("_", "-");
+    const matching = normalized ? rateLimits?.limits[normalized] : undefined;
+    const activeReset = matching ? exhaustedResetAt({ limits: { [normalized!]: matching } }) : undefined;
+    const retryAfter = num(res.headers.get("retry-after"));
+    const resetsAt = num(err?.resets_at) ?? activeReset ?? exhaustedResetAt(rateLimits) ?? (retryAfter !== undefined && retryAfter >= 0 ? Math.floor(Date.now() / 1000) + retryAfter : undefined);
     const plan = str(err?.plan_type) ?? rateLimits?.planType ?? creds.identity.planType;
     if (resetsAt !== undefined) details.resetsAt = resetsAt;
     if (type === "usage_not_included") {

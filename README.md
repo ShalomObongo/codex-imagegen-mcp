@@ -5,7 +5,7 @@
 <p align="center">
   <b>Codex's image generation, in every coding agent.</b><br>
   Generate and edit images from opencode, Claude Code, Codex, Cursor, VS Code, Gemini CLI and 20 more tools.<br>
-  It runs on the ChatGPT plan you already pay for, so there's no API key and no per-image bill.
+  Legacy Codex compatibility; current third-party access is unverified. No automatic paid API fallback.
 </p>
 
 <p align="center">
@@ -13,7 +13,7 @@
   <a href="https://github.com/ShalomObongo/codex-imagegen-mcp/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/ShalomObongo/codex-imagegen-mcp/ci.yml?branch=main&style=flat-square&label=CI"></a>
   <img alt="MCP stdio server" src="https://img.shields.io/badge/MCP-stdio%20server-2A2523?style=flat-square">
   <img alt="Node 22 or newer" src="https://img.shields.io/badge/node-%E2%89%A5%2022-4E6E63?style=flat-square">
-  <img alt="Runs on your ChatGPT plan" src="https://img.shields.io/badge/ChatGPT%20plan-no%20API%20key-A6553B?style=flat-square">
+  <img alt="Legacy compatibility" src="https://img.shields.io/badge/Legacy%20compatibility-unverified-A6553B?style=flat-square">
   <a href="LICENSE"><img alt="Apache-2.0 license" src="https://img.shields.io/badge/license-Apache--2.0-D9A05B?style=flat-square"></a>
 </p>
 
@@ -28,14 +28,17 @@
 
 <br>
 
+> [!IMPORTANT]
+> This is an unofficial legacy compatibility integration, not an officially supported ChatGPT-plan image API. Current account/service access is unverified; [official ChatGPT plan OAuth limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) exclude hosted image generation. Do not bypass denied access. See [Desktop compatibility](docs/DESKTOP-COMPATIBILITY.md). Use the offline `capabilities` command to see supported local behavior.
+
 ## What it does
 
 <table>
   <tr>
     <td width="33%" valign="top">
       <img src="docs/assets/badges/signin.png" width="76" alt=""><br>
-      <b>Your ChatGPT plan, not an API bill</b><br>
-      Sign in once with ChatGPT, or reuse the sign-in Codex or opencode already has. Every image counts against the plan you already pay for.
+      <b>Legacy integration, no paid fallback</b><br>
+      Historical integrations may be unavailable under current provider or workspace policy. No public Images API or automatic paid fallback is included.
     </td>
     <td width="33%" valign="top">
       <img src="docs/assets/badges/clients.png" width="76" alt=""><br>
@@ -101,7 +104,7 @@ Two real opencode sessions in a scratch project. The images are exactly what cam
 ## Quick start
 
 > [!NOTE]
-> You need **Node.js 22+** and a **ChatGPT plan that includes Codex** (Plus, Pro, Business, Enterprise, Edu…). Codex image generation isn't available on the Free plan.
+> You need **Node.js 22+** and a **ChatGPT plan that includes Codex** (Plus, Pro, Business, Enterprise, Edu…). Native Codex image generation is not available on the Free plan; eligibility for native use does not establish third-party API access.
 
 **1 · Run the installer.** npx fetches the latest release, so there's nothing to install first. The installer finds the coding tools on this machine, shows exactly which files it will create or change, and writes nothing until you confirm. Each config keeps its comments and formatting.
 
@@ -291,7 +294,7 @@ Each tool gets its own config format, timeout field and skill folder. `install -
 <summary><b>Does it cost anything?</b></summary>
 <br>
 
-No extra money. Images come out of your ChatGPT plan's Codex usage limits, the same as images you make in the Codex app. `codex-imagegen-mcp status` (or the `auth_status` tool) shows the 5-hour and weekly windows, and checking them uses no quota.
+No separate paid API fallback is implemented. The legacy integration has historically consumed ChatGPT plan quota, but access and current limits are not verified. `codex-imagegen-mcp status` (or the `auth_status` tool) shows the 5-hour and weekly windows, and checking them uses no quota.
 
 </details>
 

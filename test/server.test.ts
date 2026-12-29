@@ -116,6 +116,55 @@ describe("MCP server over stdio", () => {
     await fs.access(path.join(workspace, "photo-edited.png"));
   });
 
+  test("edit explicit artifact IDs in selected order; mismatched input sources / too many IDs rejected before API", async () => {
+    const first = await call("generate_image", { prompt: "first", output_path: "one.png", include_preview: false });
+    const second = await call("generate_image", { prompt: "second", background: "transparent", output_path: "two.png", include_preview: false });
+    const a = (first.structuredContent as { images: { id: string }[] }).images[0]!.id;
+    const b = (second.structuredContent as { images: { id: string }[] }).images[0]!.id;
+    const result = await call("edit_image", { image_ids: [b, a], prompt: "synthetic order", output_path: "ordered.png" });
+    assert.notEqual(result.isError, true, text(result));
+    const req = mock.requestsTo("/backend-api/codex/images/edits").at(-1);
+    assert.equal(req?.json.images[0].image_url, `data:image/png;base64,${(await fs.readFile(path.join(workspace, "two.png"))).toString("base64")}`);
+    assert.equal(req?.json.images[1].image_url, `data:image/png;base64,${(await fs.readFile(path.join(workspace, "one.png"))).toString("base64")}`);
+    const before = mock.state.requests.length;
+    assert.equal((await call("edit_image", { image_ids: [a], images: ["two.png"], prompt: "x" })).isError, true);
+    assert.equal((await call("edit_image", { image_ids: [a,a,a,a,a,a], prompt: "x" })).isError, true);
+    assert.equal(mock.state.requests.length, before);
+  });
+
+  test("save denied returns a usable preview and request metadata, without resubmitting or inventing a path", async () => {
+    const collision = path.join(workspace, "not-a-directory");
+    await fs.writeFile(collision, "existing file");
+    const before = mock.requestsTo("/backend-api/codex/images/generations").length;
+    const result = await call("generate_image", { prompt: "synthetic save denied", output_path: path.join(collision, "asset.png") });
+    assert.notEqual(result.isError, true, text(result));
+    const sc = result.structuredContent as { images: unknown[]; unsaved: { request_id?: string }[] };
+    assert.equal(sc.images.length, 0);
+    assert.equal(sc.unsaved.length, 1);
+    assert.ok(sc.unsaved[0]?.request_id);
+    assert.equal(result.content.filter((x) => x.type === "image").length, 1);
+    assert.equal(mock.requestsTo("/backend-api/codex/images/generations").length, before + 1);
+    assert.equal(await fs.readFile(collision, "utf8"), "existing file");
+  });
+
+  test("gated gif and unsupported renderer controls fail before any generation request", async () => {
+    const before = mock.state.requests.length;
+    for (const args of [{ gif: {} }, { quality: "max" }, { model: "bogus" }, { transparent_background: true }]) {
+      assert.equal((await call("generate_image", { prompt: "x", ...args })).isError, true);
+    }
+    assert.equal(mock.state.requests.length, before);
+  });
+
+  test("capabilities resource is honest and performs no network request", async () => {
+    const before = mock.state.requests.length;
+    const resource = await client.readResource({ uri: "imagegen://capabilities" });
+    const first = resource.contents[0];
+    const data = JSON.parse(first && "text" in first ? first.text : "{}");
+    assert.equal(data.live_entitlement, "not_verified");
+    assert.equal(data.charge_fallback, false);
+    assert.equal(mock.state.requests.length, before);
+  });
+
   test("tool errors are reported as isError results with next steps", async () => {
     const missing = await call("edit_image", { images: ["does-not-exist.png"], prompt: "x" });
     assert.equal(missing.isError, true);

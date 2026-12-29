@@ -32,7 +32,7 @@ export function createDeps(config: RuntimeConfig, logger: Logger, fetchImpl?: ty
     logger,
     auth,
     images,
-    history: new History(config.historyFile),
+    history: new History(config.historyFile, config.historyMode),
     login: new LoginCoordinator({ config, auth, logger }),
   };
 }
