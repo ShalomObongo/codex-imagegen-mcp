@@ -32,7 +32,7 @@ function containedBy(root: string, file: string): boolean {
 }
 
 function realOrResolved(value: string): string {
-  try { return fs.realpathSync(value); } catch { return path.resolve(value); }
+  try { return fs.realpathSync.native(value); } catch { return path.resolve(value); }
 }
 
 /** Auto-discovery never executes a project-local/temp or world-writable executable. A user may
@@ -69,7 +69,7 @@ function nativeCodexExecutables(explicit: string | undefined, env = process.env)
   }
   for (const candidate of candidates) {
     try {
-      const actual = fs.realpathSync(candidate);
+      const actual = fs.realpathSync.native(candidate); // normalize Windows long/8.3 aliases before containment
       if (!fs.statSync(actual).isFile() || (process.platform === "win32" && !/\.exe$/i.test(actual))) continue;
       fs.accessSync(actual, fs.constants.X_OK);
       if (explicit === undefined && !safeAutomaticExecutable(candidate, actual)) continue;

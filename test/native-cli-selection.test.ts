@@ -31,8 +31,11 @@ test("native CLI auto default, explicit mode, opt-out, and invalid values fail s
     const tempCandidate = path.resolve(root, process.platform === "win32" ? "codex.exe" : "codex");
     await fs.writeFile(tempCandidate, "not a real executable", {mode:0o700});
     const realCandidate=await fs.realpath(tempCandidate);
-    assert.notEqual(findNativeCodexExecutable(undefined, {PATH:root}), realCandidate);
-    assert.equal(findNativeCodexExecutable(tempCandidate), realCandidate); // explicit user choice (not executed here)
+    const automatic = findNativeCodexExecutable(undefined, {PATH:root});
+    if (automatic) assert.notEqual(await fs.realpath(automatic), realCandidate); // compare real physical paths (Windows 8.3 aliases)
+    const selected = findNativeCodexExecutable(tempCandidate);
+    assert(selected);
+    assert.equal(await fs.realpath(selected), realCandidate); // explicit user choice (not executed here)
     if (process.platform === "win32") {
       const script = path.resolve(root, "codex.cmd");
       await fs.writeFile(script, "@echo incompatible");
