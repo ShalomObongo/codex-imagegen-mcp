@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-30
+
 ### Added
 - Live native animated GIF generation and still-reference-guided editing through the official Codex CLI, using OpenAI’s documented per-session animation opt-in and normal ChatGPT authentication. Verified both actual live MCP calls on desktop CLI 0.180.0-alpha.5.1: three distinct frames with 250 ms delays, infinite loop, original byte preservation and matching native artifact/resource hashes. Account and CLI/service availability can vary.
 - Automatic detection of a compatible native CLI for GIF (`CODEX_IMAGEGEN_NATIVE_ANIMATION=auto` or unset), explicit selection (`codex-cli` and optional absolute `CODEX_IMAGEGEN_CODEX_CLI`), and opt-out (`off`). Discovery is bounded, uses normal local version/help/feature listing, and excludes unsafe project/temp/world-writable candidates. PNG/JPEG retain their independent legacy route.
@@ -222,7 +224,8 @@ First release.
   - A real device-code request (`XXXX-XXXXX` code, 5 s interval).
 - opencode 1.18.32: `opencode mcp list` shows the server connected, and the skill loads. Ran end to end with `openai/gpt-5.5` (skill → generate, transparent) and `github-copilot/claude-sonnet-5` (auth_status → 16:9 generate + transparent edit).
 
-[Unreleased]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.2.2...v0.2.3
