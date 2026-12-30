@@ -4,7 +4,7 @@
 
 # Tools
 
-See [desktop compatibility](DESKTOP-COMPATIBILITY.md) for current scope, the offline `imagegen://capabilities` resource, `image_ids` edits (mutually exclusive with `images`), optional history privacy modes, and saved/unsaved result handling. Legacy backend access is unverified. GIF and additional renderer controls remain unavailable with the legacy still-image provider. Native GIF via the official CLI is live-verified on the desktop baseline; compatible CLI discovery is automatic. Local readiness does not guarantee each account’s entitlement.
+See [desktop compatibility](DESKTOP-COMPATIBILITY.md) for current scope, the offline `imagegen://capabilities` resource, `image_ids` edits (mutually exclusive with `images`), optional history privacy modes, and saved/unsaved result handling. Legacy backend access is unverified. Additional renderer controls remain unavailable. Native GIF uses the same direct route as stills; the service checks access per request.
 
 The server exposes **five tools**, four resource categories and two **prompts**. Read `imagegen://capabilities` offline before selecting a feature. This page documents every parameter, every result field and every error.
 
@@ -12,8 +12,8 @@ The server exposes **five tools**, four resource categories and two **prompts**.
 
 | Tool | Purpose | Network | Quota |
 |---|---|---|---|
-| [`generate_image`](#generate_image) | A new still image; [native GIF animation](#native-gif-animation-provider-dependent) with a compatible native CLI | Legacy ChatGPT / optional official Codex CLI for GIF | Still: 1 image per variant; GIF: general Codex usage |
-| [`edit_image`](#edit_image) | Edit images, or guide a new image/animation using 1–5 still references; GIF requires a compatible native CLI | Legacy ChatGPT / optional official Codex CLI for GIF | Still: 1 image per variant; GIF: general Codex usage |
+| [`generate_image`](#generate_image) | A new still image or [native GIF animation](#native-gif-animation-provider-dependent) | ChatGPT image service | 1 image per variant; a GIF is one request |
+| [`edit_image`](#edit_image) | Edit images, or guide a new image/animation using 1–5 still references | ChatGPT image service | 1 image per variant; a GIF is one request |
 | [`remove_background`](#remove_background) | Key out a flat, solid-colour backdrop | none | none |
 | [`auth_status`](#auth_status) | Sign-in, plan, credential source, usage windows | ChatGPT (usage only) | none |
 | [`sign_in`](#sign_in) | Start a ChatGPT sign-in and return a link or code | OpenAI auth | none |
@@ -60,8 +60,8 @@ Generate a new image from a text prompt. The bundled legacy still-image adapter 
 | `aspect_ratio` | enum | `auto` | `1:1` `4:5` `5:4` `4:3` `3:4` `3:2` `2:3` `16:9` `9:16` `21:9` `9:21`. Appended to the prompt as, for example, `Aspect ratio: 16:9, wide landscape (horizontal) canvas.` |
 | `background` | enum | `auto` | `transparent` requests a PNG with real alpha; verify the result. `opaque` asks for a filled background. |
 | `n` | int, 1–4 | `1` | Variants of the *same* prompt, sent as concurrent requests. Each may consume quota. |
-| `output_path` | string | image library | A `.png`, `.jpg`, `.jpeg` or (with a compatible native CLI) `.gif` file, or a directory (existing, or ending in `/`). With `n > 1`, `-1`, `-2`… is inserted before the extension. |
-| `output_format` | `png` · `jpeg` · `gif` (native CLI only) | `png` | JPEG is converted locally, flattened on white, and can't be transparent. It's inferred from the `output_path` extension. For native GIF controls, see [animation](#native-gif-animation-provider-dependent). |
+| `output_path` | string | image library | A `.png`, `.jpg`, `.jpeg` or `.gif` file, or a directory (existing, or ending in `/`). With `n > 1`, `-1`, `-2`… is inserted before the extension. |
+| `output_format` | `png` · `jpeg` · `gif` | `png` | JPEG is converted locally, flattened on white, and can't be transparent. It's inferred from the `output_path` extension. For native GIF controls, see [animation](#native-gif-animation-provider-dependent). |
 | `overwrite` | bool | `false` | When false, an existing file is never replaced; the next free `name-2.png`, `name-3.png`… is used. |
 | `include_preview` | bool | `true` | Attach a JPEG preview (longest edge 1024 px, transparency shown as a checkerboard). |
 
@@ -120,18 +120,16 @@ Keep the cactus, flowers, pot, outline and transparent background exactly unchan
 
 ## Native GIF animation (provider-dependent)
 
-The legacy provider still accepts PNG/JPEG only; its direct request format and auth are unchanged. The optional **native Codex CLI route** invokes OpenAI's first-party CLI using the documented `--enable image_generation_animation` option (see [Codex CLI 0.168.0 release notes](https://learn.chatgpt.com/docs/changelog?date=2026-11-13)). It does not enable native GIF on the undocumented legacy backend.
+A GIF request uses the same `images/generations` and `images/edits` endpoints, sign-in and usage limits as a still image, with three more fields: `output_format: "gif"`, `frame_count` and `frame_duration_ms`. The service builds the animation and returns it whole. These fields match the public [openai/codex image wire types](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/codex-api/src/images.rs). Codex CLI is not used or required.
 
 ### Availability and setup
 
-- **Automatic:** v0.3.2 discovers a compatible local official CLI by default (`CODEX_IMAGEGEN_NATIVE_ANIMATION=auto`, or unset). The installer need not modify Codex's own configuration. Reconnect/restart the MCP after installing or updating Codex. `CODEX_IMAGEGEN_NATIVE_ANIMATION=codex-cli` remains a compatible explicit selection; `off` disables discovery altogether. For example, a global installer can pin `--env CODEX_IMAGEGEN_NATIVE_ANIMATION=off`.
-- Discovery prefers installed macOS desktop bundles (system or user Applications), then native executables on absolute PATH entries. It excludes project-local, temporary, and (on POSIX) world-writable executable/location candidates; it does not run shell commands or download tools. Set `CODEX_IMAGEGEN_CODEX_CLI=/absolute/path/to/codex` for a trusted official executable not auto-discovered (Windows: absolute native `codex.exe`, not `.cmd`/`.bat`). Explicit paths never fall back to another executable. Discovery is bounded.
-- The offline `capabilities` command/resource checks local `--version`, `exec --help` and the feature listing only. Codex CLI ≥0.168.0, documented animation support and required per-session isolation options must be confirmed. `native_cli_animation.status=ready` means local CLI compatibility, not a promise of account entitlement. If discovery fails, `native_cli_animation.detail` explains why GIF is unavailable. A missing or disabled CLI does not affect still-image calls.
-- For an actual GIF request, the official CLI must already be signed in using ChatGPT. Run `codex login` yourself to sign in; `sign_in` and `auth_status` refer to the separate legacy still-image route. The adapter checks native CLI login status on demand and refuses API-key authentication. It forwards only necessary OS/runtime environment variables, not API keys, external provider overrides, or copied tokens. The native CLI uses its normal account usage limits; requests may be denied by the service. No paid fallback is attempted.
-- Each native request is one isolated ephemeral CLI session: read-only shell sandbox, no user config, memory, subagents or web search; documented shell/apps/plugins/remote-plugin feature switches are disabled for that invocation. Only native image-generation completion within the unique thread is accepted. Reference images are validated and passed as controlled temporary still files; originals are not modified. Bounded child output, timeout, cancellation and process-tree cleanup enforce fail-closed behavior. The adapter reads a single regular native GIF from the confirmed thread's generated-image directory, rejects other formats, malformed or oversized data, and does not trust model-supplied paths or assemble frames. Native Codex may retain its own generated artifact and ordinary sign-in/usage state; the MCP removes its scratch references.
-- **Live verification:** on the installed macOS ChatGPT desktop bundle (Codex CLI 0.180.0-alpha.5.1), real `generate_image` and `edit_image` MCP calls each returned a genuine three-frame GIF with 250 ms delays and loop count 0. FFmpeg independently decoded all frames and confirmed three distinct pixel hashes per GIF; saved bytes matched the native artifacts and retrieved MCP resources. Offline tests also cover route isolation, still references, malformed/static results, timing, API-key-login denial, quota/reset, timeout and no fallback. Actual native CLI/service access on Windows/Linux and other versions/accounts is not guaranteed. The original legacy provider remains still-image-only. If the native service refuses GIF or returns a still/sprite sheet, the MCP reports failure without retry or silent substitution.
+- **On by default.** `CODEX_IMAGEGEN_NATIVE_ANIMATION=off` removes the GIF controls from the tool schemas. `auto`, `on` and the 0.3.2 value `codex-cli` keep them on; `CODEX_IMAGEGEN_CODEX_CLI` is ignored.
+- **The service decides access.** Advertising GIF does not promise that your plan or account may use it. A refusal is reported as the service's error. A still image returned for a GIF request fails as `unsupported`. Neither is retried or replaced, and the request may have used quota.
+- **What the service chooses.** In live tests every GIF was 440×440, including one that asked for `aspect_ratio: "16:9"`. Frame count and delay matched the request and looped forever.
+- **Live verification (30 December 2026, one ChatGPT Plus account, macOS):** MCP stdio `generate_image` returned a 6 × 150 ms GIF, and `edit_image` with a PNG reference returned a 3 × 200 ms GIF with transparency. FFmpeg decoded every frame as distinct. No `codex` executable was on the server's `PATH`. Other plans and accounts are unverified.
 
-When the selected adapter explicitly advertises support for the requested operation (`generate` or `edit`), its tool schema adds the following controls. They are not available with the legacy provider alone.
+When the server advertises native animation, `generate_image` and `edit_image` take these controls:
 
 | Parameter | Accepted values | Default |
 |---|---|---|
@@ -141,7 +139,7 @@ When the selected adapter explicitly advertises support for the requested operat
 | `gif.frame_duration_ms` | Integer from 20–2000, rounded to the nearest 10 ms | 200 |
 | `n` | Exactly `1` for GIF requests | 1 |
 
-For a capable adapter, `edit_image` can guide a new animation using still-image references (PNG, JPEG or WebP). GIF files/IDs are **not** supported as edit inputs. GIF options and an explicit PNG/JPEG destination conflict. This is native prompt-to-GIF, not local frame assembly, and it never renames a still image with a `.gif` extension or flattens an animated response.
+For guided animation, `edit_image` takes still-image references (PNG, JPEG or WebP). GIF files/IDs are **not** supported as edit inputs. GIF options and an explicit PNG/JPEG destination conflict. This is native prompt-to-GIF, not local frame assembly, and it never renames a still image with a `.gif` extension or flattens an animated response.
 
 The original GIF bytes are saved losslessly with `.gif`, `image/gif`, SHA-256 verification, a scoped ID and history entry. The optional preview is a **static first frame** JPEG, not a motion preview; open the full saved file to review animation. `imagegen://images/{id}` returns exact file bytes through 6 MiB inclusive; larger valid assets return a static JPEG preview instead, leaving the full original file on disk.
 
@@ -161,7 +159,7 @@ Actual decoded animation properties are reported in `structuredContent.images[].
 
 `frame_duration_ms` is omitted when actual frame delays differ; `duration_ms` is the sum of encoded delays for one pass. `loop_count` is the encoded loop extension value (`0` means infinite looping, omitted if no marker). A valid result with timing/frame count different from the request or no infinite-loop marker is preserved with a warning, not regenerated. Unsupported, malformed, static, oversized or invalid-timing GIFs fail without flattening or automatic retry. The decoder validates GIF headers, complete LZW raster data, palettes, interlace, disposal, frame rectangles and transparency. Bounds: 64 MiB encoded, 16 frames, 16,384 pixels per edge, 24 million pixels per logical canvas, 48 million aggregate logical-canvas pixels, and one million GIF sub-blocks. Frame delays for generated animation must be 20–2000 ms. The decoder rejects truncated/malformed data, unsupported rendering/control extensions and bytes following the GIF trailer. It permits only the single zero padding byte emitted by common FFmpeg encoders at byte-aligned LZW end-of-information, while still requiring the exact decoded pixel count and a valid sub-block terminator.
 
-The CLI parses `--gif`, `--format gif`, `--frame-count <2-16>` and `--frame-duration-ms <20-2000>`. These require a compatible discovered or explicitly selected native CLI; otherwise they fail closed before the legacy provider is called. The [official OpenAI native GIF API documentation](https://developers.openai.com/api/docs/guides/image-generation#generate-animated-gif-output) is for a separate, authorized API project. No such adapter or billing setup is shipped.
+The CLI parses `--gif`, `--format gif`, `--frame-count <2-16>` and `--frame-duration-ms <20-2000>`. These are rejected before any request when GIF is turned off. The [official OpenAI native GIF API documentation](https://developers.openai.com/api/docs/guides/image-generation#generate-animated-gif-output) describes the separately billed API, which this package does not call.
 
 ## remove_background
 

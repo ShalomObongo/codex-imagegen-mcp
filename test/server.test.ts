@@ -147,9 +147,9 @@ describe("MCP server over stdio", () => {
     assert.equal(await fs.readFile(collision, "utf8"), "existing file");
   });
 
-  test("gated gif and unsupported renderer controls fail before any generation request", async () => {
+  test("unsupported renderer controls fail before any generation request", async () => {
     const before = mock.state.requests.length;
-    for (const args of [{ gif: {} }, { quality: "max" }, { model: "bogus" }, { transparent_background: true }]) {
+    for (const args of [{ quality: "max" }, { model: "bogus" }, { transparent_background: true }]) {
       assert.equal((await call("generate_image", { prompt: "x", ...args })).isError, true);
     }
     assert.equal(mock.state.requests.length, before);

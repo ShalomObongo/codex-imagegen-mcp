@@ -10,9 +10,9 @@ Build it, test it without touching OpenAI, test it live, and ship it.
 
 ## Native GIF verification
 
-`npm test` includes portable route/capability and lossless GIF tests plus a POSIX external synthetic Codex CLI fixture exercising the real MCP stdio server, automatic activation, legacy still-image generation/editing, native GIF generation/reference edits, malformed/static artifacts, login-mode denial, quota, timeouts and no fallback. The executable fixture runs on Linux/macOS; Windows runs the portable routing, format, packaging and existing MCP tests (a native PowerShell/CMD shim is deliberately not accepted). No offline test calls a real image service.
+`npm test` covers the direct GIF contract against the mock service through the real MCP stdio server: tool discovery, the exact generation and edit bodies, a still image returned for a GIF request, provider refusals without retry, the `off` switch, and malformed or out-of-bounds GIFs. A passing suite does not show that the live service accepts GIF.
 
-For an authorized live smoke test, use a compatible installed official Codex CLI already signed in with ChatGPT, then `codex-imagegen-mcp capabilities` followed by `generate_image`/`edit_image` with `output_format: "gif"`, `n: 1`, and a short original test animation. Confirm the real `.gif` has multiple distinct decoded frames, expected duration, loop marker and matching SHA-256 through the MCP resource. Stop on an entitlement/quota error or non-GIF result; never retry automatically or substitute a paid API. Live generation and reference editing were verified on the desktop CLI 0.180.0-alpha.5.1.
+For an authorized live smoke test, sign in, then call `generate_image` and `edit_image` with `output_format: "gif"`, `n: 1` and a short original animation. Confirm the real `.gif` has multiple distinct decoded frames, the expected timing and loop marker, and a matching SHA-256 through the MCP resource. Stop on an entitlement or quota error or a non-GIF result; never retry automatically or substitute a paid API.
 
 ## Setup
 
@@ -107,10 +107,6 @@ To run the smoke test locally (it never touches your real home directory or tool
 npm pack && node dist/scripts/smoke.js --tarball codex-imagegen-mcp-X.Y.Z.tgz
 node dist/scripts/smoke.js --registry X.Y.Z        # the published version, through npx
 ```
-
-## Native animation validation
-
-The default provider remains still-image-only. Native GIF readiness is tested with a synthetic injected adapter that explicitly declares generation or edit capability, separate from the legacy compatibility transport. Tests cover request gating, lossless saved bytes, actual decoded animation metadata, scoped resource delivery and existing PNG/JPEG behavior. These tests do not establish live provider support. Do not modify desktop feature settings, probe private animation routes, or introduce an automatic billed fallback. Any future official provider integration needs separate authorization and its own verified capability/billing contract.
 
 ## Live testing
 

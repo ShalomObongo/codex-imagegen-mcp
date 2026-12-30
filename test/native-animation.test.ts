@@ -10,9 +10,10 @@ import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotoc
 import { CallToolResultSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { inspectGif } from "../src/images/gif.js";
 import { digest } from "../src/history.js";
-import { normalizeAnimation, LEGACY_PROVIDER } from "../src/backend/provider.js";
+import { normalizeAnimation, STILL_ONLY_PROVIDER } from "../src/backend/provider.js";
 import { ImagesClient } from "../src/backend/images-client.js";
 import { silentLogger } from "../src/log.js";
+import { loadConfig, nativeAnimationEnabled } from "../src/config.js";
 import { fixtureGif } from "./helpers/animation-fixture.js";
 import { testPng, startMockOpenAI } from "./helpers/mock-openai.js";
 import { seedOwnAuth, testConfig, testEnv } from "./helpers/env.js";
@@ -22,7 +23,7 @@ const cli = path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../src/cl
 let root:string,workspace:string,client:Client;
 async function fixtureClient(mode?:string, project=workspace):Promise<Client>{
   const client=new Client({name:"native-animation-test",version:"1.0.0"});
-  await client.connect(new StdioClientTransport({command:process.execPath,args:[entry,root,...(mode?[mode]:[])],cwd:project,env:{...getDefaultEnvironment(),CODEX_IMAGEGEN_NATIVE_ANIMATION:"off"},stderr:"pipe"}));
+  await client.connect(new StdioClientTransport({command:process.execPath,args:[entry,root,...(mode?[mode]:[])],cwd:project,env:getDefaultEnvironment(),stderr:"pipe"}));
   await client.listTools();return client;
 }
 before(async()=>{root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),"imagegen-native-animation-")));workspace=path.join(root,"workspace");await fs.mkdir(workspace);client=await fixtureClient();});
@@ -33,13 +34,13 @@ const call=async(name:string,args:Record<string,unknown>,c=client):Promise<CallT
 const readJson=async(uri:string,c=client)=>{const r=(await c.readResource({uri})).contents[0]!;assert.ok("text" in r);return JSON.parse(r.text);};
 
 // Exact public defaults, with GIF's centisecond timing. No mutable runtime capability override.
-test("animation parameter bounds, rounding and legacy provider deny before auth/fetch",async()=>{
+test("animation parameter bounds, rounding and switched-off provider deny before auth/fetch",async()=>{
   assert.deepEqual(normalizeAnimation(),{frameCount:9,frameDurationMs:200});
   assert.deepEqual(normalizeAnimation({frame_count:2,frame_duration_ms:205}),{frameCount:2,frameDurationMs:210});
   for(const opts of [{frame_count:1},{frame_count:17},{frame_count:2.5},{frame_duration_ms:19},{frame_duration_ms:2001},{frame_duration_ms:30.5}]) assert.throws(()=>normalizeAnimation(opts),/GIF/);
   let authCalled=false,networkCalled=false;
-  const legacy=new ImagesClient({getCredentials:async()=>{authCalled=true;throw Error("not allowed");}} as never,{baseUrl:"https://invalid.example",usageUrl:"https://invalid.example",originator:"test",userAgent:"test",timeoutMs:1,logger:silentLogger,fetchImpl:async()=>{networkCalled=true;throw Error("not allowed");}});
-  assert.equal(legacy.capabilities,LEGACY_PROVIDER);
+  const legacy=new ImagesClient({getCredentials:async()=>{authCalled=true;throw Error("not allowed");}} as never,{baseUrl:"https://invalid.example",usageUrl:"https://invalid.example",originator:"test",userAgent:"test",timeoutMs:1,logger:silentLogger,animation:false,fetchImpl:async()=>{networkCalled=true;throw Error("not allowed");}});
+  assert.equal(legacy.capabilities,STILL_ONLY_PROVIDER);
   await assert.rejects(legacy.createImage({prompt:"x",background:"auto",animation:normalizeAnimation()}),/unavailable/);
   assert.equal(authCalled,false);assert.equal(networkCalled,false);
 });
@@ -114,8 +115,41 @@ test("generated-but-unsaved animation retains real metadata and static preview w
   assert.notEqual(r.isError,true,text(r));const result=r.structuredContent as {images:unknown[],unsaved:{mime_type:string,animation:{frame_count:number},path?:string}[]};assert.equal(result.images.length,0);assert.equal(result.unsaved[0]?.mime_type,"image/gif");assert.equal(result.unsaved[0]?.animation.frame_count,2);assert.equal(result.unsaved[0]?.path,undefined);assert.match(text(r),/could not be saved/);assert.ok(r.content.some(c=>c.type==="image"&&c.mimeType==="image/jpeg"));assert.equal((await countRequests()).length,before+1);
 });
 
-test("real production CLI and stdio server advertise and enforce disabled legacy capability before network",async()=>{
-  const mock=await startMockOpenAI();const legacyRoot=path.join(root,"legacy");await fs.mkdir(legacyRoot);const env=testEnv(legacyRoot,mock,{CODEX_IMAGEGEN_OUTPUT_DIR:path.join(legacyRoot,"outputs"),CODEX_IMAGEGEN_USAGE_URL:`${mock.url}/usage`});await seedOwnAuth(testConfig(legacyRoot,mock,env),mock.issue());
+test("0.3.2 animation settings keep their meaning after upgrade",()=>{
+  const enabled=(value?:string)=>nativeAnimationEnabled(loadConfig({...(value===undefined?{}:{CODEX_IMAGEGEN_NATIVE_ANIMATION:value}),CODEX_IMAGEGEN_CODEX_CLI:"/not/installed"}));
+  for(const value of [undefined,"auto","codex-cli","on"]) assert.equal(enabled(value),true,value);
+  for(const value of ["off","unknown"]) assert.equal(enabled(value),false,value);
+});
+
+test("production stdio server: default discovery offers GIF and sends the direct generate/edit contract; refusals are not retried or replaced",async()=>{
+  const mock=await startMockOpenAI();const directRoot=path.join(root,"direct");await fs.mkdir(directRoot);const env=testEnv(directRoot,mock,{CODEX_IMAGEGEN_OUTPUT_DIR:path.join(directRoot,"outputs")});await seedOwnAuth(testConfig(directRoot,mock,env),mock.issue());
+  const c=new Client({name:"direct-gif",version:"1"});
+  try {
+    await c.connect(new StdioClientTransport({command:process.execPath,args:[cli,"serve"],cwd:directRoot,env:{...getDefaultEnvironment(),...env},stderr:"pipe"}));
+    for(const t of (await c.listTools()).tools.filter(t=>["generate_image","edit_image"].includes(t.name))){const props=t.inputSchema.properties as Record<string,{enum?:string[]}>;assert.deepEqual(props.output_format?.enum,["png","jpeg","gif"]);assert.ok(props.gif);}
+    assert.match(c.getInstructions()??"",/output_format=gif/);
+    assert.equal((await readJson("imagegen://capabilities",c)).native_animation.edit,true);
+    const gif=fixtureGif(3,[250,250,250]);const ok={status:200,body:{data:[{b64_json:gif.toString("base64")}],output_format:"gif"}};
+    const controls={output_format:"gif",frame_count:3,frame_duration_ms:250};
+    await fs.writeFile(path.join(directRoot,"ref.png"),testPng(2,2));
+    for(const [name,endpoint,extra] of [["generate_image","generations",{}],["edit_image","edits",{images:["ref.png"]}]] as const){
+      mock.state.imageQueue.push(ok);
+      const r=await call(name,{prompt:"loop",gif:{frame_count:3,frame_duration_ms:250},output_path:`${endpoint}.gif`,...extra},c);assert.notEqual(r.isError,true,text(r));
+      const sent=mock.requestsTo(`/backend-api/codex/images/${endpoint}`).at(-1)!.json;const {images,...body}=sent;
+      assert.deepEqual(body,{prompt:"loop",background:"auto",model:"gpt-image-2",quality:"auto",size:"auto",...controls});
+      assert.equal(images?.length??0,name==="edit_image"?1:0);
+      assert.deepEqual(await fs.readFile(path.join(directRoot,`${endpoint}.gif`)),gif);
+    }
+    for(const [response,message] of [[{status:200,body:{data:[{b64_json:testPng(2,2).toString("base64")}]}},/did not return a GIF/],[{status:400,body:{error:{message:"output_format gif is not enabled"}}},/not enabled/],[{status:403,body:{error:{message:"animation not permitted"}}},/animation not permitted/]] as const){
+      const before=mock.state.requests.length;mock.state.imageQueue.push(response);
+      const r=await call("generate_image",{prompt:"refused",output_format:"gif",output_path:"refused.gif"},c);assert.equal(r.isError,true);assert.match(text(r),message);
+      assert.equal(mock.state.requests.length,before+1);await assert.rejects(fs.stat(path.join(directRoot,"refused.gif")),/ENOENT/);
+    }
+  } finally {await c.close();await mock.close();}
+});
+
+test("real production CLI and stdio server advertise and enforce switched-off GIF before network",async()=>{
+  const mock=await startMockOpenAI();const legacyRoot=path.join(root,"legacy");await fs.mkdir(legacyRoot);const env=testEnv(legacyRoot,mock,{CODEX_IMAGEGEN_NATIVE_ANIMATION:"off",CODEX_IMAGEGEN_OUTPUT_DIR:path.join(legacyRoot,"outputs"),CODEX_IMAGEGEN_USAGE_URL:`${mock.url}/usage`});await seedOwnAuth(testConfig(legacyRoot,mock,env),mock.issue());
   const c=new Client({name:"legacy-offline",version:"1"});
   try {
     await c.connect(new StdioClientTransport({command:process.execPath,args:[cli,"serve"],cwd:legacyRoot,env:{...getDefaultEnvironment(),...env},stderr:"pipe"}));const tools=(await c.listTools()).tools;

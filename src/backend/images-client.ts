@@ -1,7 +1,7 @@
 import type { AuthManager, Credentials } from "../auth/manager.js";
 import { SOURCE_LABELS } from "../auth/manager.js";
 import type { CredentialSource } from "../config.js";
-import { LEGACY_PROVIDER, requireNativeAnimation, type ImageProvider, type CreateImageRequest, type CreatedImage } from "./provider.js";
+import { LEGACY_PROVIDER, STILL_ONLY_PROVIDER, requireNativeAnimation, type ImageProvider, type CreateImageRequest, type CreatedImage } from "./provider.js";
 export type { Background, ImageInput, CreateImageRequest, CreatedImage } from "./provider.js";
 import { IMAGE_MODEL, MAX_INPUT_IMAGES, MAX_OUTPUT_IMAGE_BYTES } from "../constants.js";
 import { ImagegenError, loginHint, toImagegenError } from "../errors.js";
@@ -19,6 +19,8 @@ export interface ImagesClientOptions {
   timeoutMs: number;
   logger: Logger;
   fetchImpl?: typeof fetch;
+  /** Native GIF controls; on unless the user turns them off. */
+  animation?: boolean;
   /** Explicit opt-in retries for ambiguous failures; default 0 for generation POST, 2 for usage GET. */
   maxRetries?: number;
   retryDelaysMs?: readonly number[];
@@ -30,14 +32,17 @@ const DEFAULT_RETRY_DELAYS = [1_000, 3_000];
  * Client for the ChatGPT backend image endpoints used by the Codex built-in `image_gen` tool:
  *   POST {base}/images/generations   {prompt, background, model, quality, size}
  *   POST {base}/images/edits         {…, images: [{image_url: data-url}]}   (max 5 images)
+ * A native GIF adds {output_format: "gif", frame_count, frame_duration_ms}; the service assembles it.
  * Auth: `Authorization: Bearer <ChatGPT access token>` + `ChatGPT-Account-ID`.
  */
 export class ImagesClient implements ImageProvider {
-  readonly capabilities = LEGACY_PROVIDER;
+  readonly capabilities: ImageProvider["capabilities"];
   constructor(
     private readonly auth: AuthManager,
     private readonly o: ImagesClientOptions,
-  ) {}
+  ) {
+    this.capabilities = o.animation === false ? STILL_ONLY_PROVIDER : LEGACY_PROVIDER;
+  }
 
   private headers(creds: Credentials): Record<string, string> {
     const h: Record<string, string> = {
@@ -53,14 +58,13 @@ export class ImagesClient implements ImageProvider {
 
   async createImage(req: CreateImageRequest, options: { signal?: AbortSignal } = {}): Promise<CreatedImage> {
     const images = req.images ?? [];
-    // The legacy route has no established native GIF support. Never send animation controls.
     if (req.animation !== undefined) requireNativeAnimation(this.capabilities, images.length ? "edit_image" : "generate_image");
     if (images.length > MAX_INPUT_IMAGES) {
       throw new ImagegenError("invalid_input", `At most ${MAX_INPUT_IMAGES} input images are supported (got ${images.length}).`);
     }
     const endpoint = images.length > 0 ? "images/edits" : "images/generations";
     // Same body the Codex built-in tool sends. The service picks model/quality/size itself;
-    // only `prompt`, `background` and `images` influence the result.
+    // only `prompt`, `background`, `images` and the GIF fields influence the result.
     const body: Record<string, unknown> = {
       prompt: req.prompt,
       background: req.background,
@@ -68,6 +72,11 @@ export class ImagesClient implements ImageProvider {
       quality: "auto",
       size: "auto",
     };
+    if (req.animation) {
+      body.output_format = "gif";
+      body.frame_count = req.animation.frameCount;
+      body.frame_duration_ms = req.animation.frameDurationMs;
+    }
     if (images.length > 0) body.images = images.map((i) => ({ image_url: i.dataUrl }));
     const payload = JSON.stringify(body);
 
@@ -88,7 +97,9 @@ export class ImagesClient implements ImageProvider {
       throw new ImagegenError("server_error", `The image service returned an invalid image (${bytes.length} bytes).`, { details: { requestId } });
     }
     const mimeType = sniffImageMime(bytes);
-    if (mimeType !== "image/png" && mimeType !== "image/jpeg") throw new ImagegenError("unsupported", "Unsupported image response format; animation and new formats are not enabled.", { details: { requestId } });
+    if (req.animation) {
+      if (mimeType !== "image/gif") throw new ImagegenError("unsupported", "The image service did not return a GIF for this account or request. The request may have used quota; no still image was substituted and nothing was retried.", { details: { requestId } });
+    } else if (mimeType !== "image/png" && mimeType !== "image/jpeg") throw new ImagegenError("unsupported", "Unsupported image response format; no unrequested animation or new format is accepted.", { details: { requestId } });
     const result: CreatedImage = {
       bytes,
       mimeType,

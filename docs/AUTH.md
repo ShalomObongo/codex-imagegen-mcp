@@ -10,7 +10,7 @@ How the Codex image tool authenticates, how this server reproduces it, and how y
 
 **On this page:** [TL;DR](#tldr) · [Credential sources](#credential-sources) · [Browser sign-in](#browser-sign-in) · [Device-code sign-in](#device-code-sign-in) · [Token storage](#token-storage) · [Refresh](#refresh) · [Request headers](#request-headers) · [Plans and workspaces](#plans-and-workspaces) · [Signing out](#signing-out) · [Troubleshooting](#troubleshooting) · [Security notes](#security-notes)
 
-> **Native animation authentication (compatible official CLI):** the following details describe the legacy still-image integration only. When the compatible native CLI route is discovered automatically (or explicitly selected), the official native CLI handles its own existing ChatGPT login and usage. The MCP checks its normal login status at request time and does not read, copy, refresh, or transfer its credentials. Use `codex login` with ChatGPT for GIF requests; this package's `sign_in`, `logout`, `status`, and `auth_status` apply to the legacy integration. Live native generation and reference editing passed on the desktop baseline; local readiness is not proof of each account’s entitlement. Opt out with `CODEX_IMAGEGEN_NATIVE_ANIMATION=off`. No API-key fallback is attempted.
+> **Native GIF** uses the same credential sources, request headers and usage windows as still images, so everything below applies to both. No Codex CLI is needed. The service checks GIF access per request.
 
 ## TL;DR
 

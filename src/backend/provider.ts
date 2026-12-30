@@ -8,7 +8,7 @@ export const ANIMATION_LIMITS = {
   minFrameDurationMs: 20, maxFrameDurationMs: 2000, defaultFrameDurationMs: 200,
 } as const;
 
-/** Portable caller options, not a legacy backend wire contract. */
+/** Portable caller options; each adapter maps them onto its own wire contract. */
 export interface AnimationOptions {
   frame_count?: number;
   frame_duration_ms?: number;
@@ -49,28 +49,17 @@ export interface CreatedImage {
   elapsedMs: number;
   credentialSource?: CredentialSource;
 }
-/** Client-side readiness only; this never asserts service/plan entitlement. */
-export interface NativeCliReadiness {
-  readonly status: "ready" | "unavailable";
-  readonly cli_version?: string;
-  readonly activation?: "auto" | "explicit";
-  readonly detail: string;
-}
+/** What this adapter will attempt; this never asserts service or plan entitlement. */
 export interface ProviderCapabilities {
   readonly id: string;
   readonly label: string;
   readonly access: "unverified_undocumented" | "supported_provider" | "offline_test";
   readonly officialThirdPartyImageApi: boolean;
   readonly nativeAnimation: { readonly generate: boolean; readonly edit: boolean };
-  readonly nativeCli?: NativeCliReadiness;
 }
 export interface ImageProvider {
   readonly capabilities: ProviderCapabilities;
   createImage(req: CreateImageRequest, options?: { signal?: AbortSignal }): Promise<CreatedImage>;
-  /** Actual route for recording request history/results when an adapter routes by format. */
-  providerForRequest?(animation: boolean): ProviderCapabilities;
-  /** Cancel children on MCP server shutdown (no provider fallback). */
-  cancelPending?(): void;
   /** Optional: existing ChatGPT usage reporting; not required to implement native generation. */
   getUsage?(options?: { signal?: AbortSignal }): Promise<UsageSnapshot & { credentialSource: CredentialSource }>;
 }
@@ -79,6 +68,12 @@ export const LEGACY_PROVIDER = {
   label: "legacy Codex compatibility (not an officially supported third-party API)",
   access: "unverified_undocumented",
   officialThirdPartyImageApi: false,
+  nativeAnimation: { generate: true, edit: true },
+} as const satisfies ProviderCapabilities;
+
+/** The same route with GIF switched off by the user (CODEX_IMAGEGEN_NATIVE_ANIMATION=off). */
+export const STILL_ONLY_PROVIDER = {
+  ...LEGACY_PROVIDER,
   nativeAnimation: { generate: false, edit: false },
 } as const satisfies ProviderCapabilities;
 

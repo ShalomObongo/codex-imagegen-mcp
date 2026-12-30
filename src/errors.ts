@@ -81,9 +81,7 @@ export function describeError(err: ImagegenError): string {
       if (!err.message.includes("login")) lines.push(loginHint());
       break;
     case "usage_limit":
-      lines.push(err.details.provider === "native_codex_cli_animation"
-        ? "Do not retry until the limit resets. Tell the user; they can check usage in the official Codex app/CLI (auth_status describes the legacy still-image route)."
-        : "Do not retry until the limit resets. Tell the user; they can check quota with the `auth_status` tool.");
+      lines.push("Do not retry until the limit resets. Tell the user; they can check quota with the `auth_status` tool.");
       break;
     case "content_policy":
       lines.push("Rephrase the prompt to comply with OpenAI's usage policies; do not retry the same prompt.");

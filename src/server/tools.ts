@@ -203,7 +203,7 @@ async function runGenerationTool(ctx: ToolContext, req: GenerationRequest, extra
 export function registerTools(server: McpServer, ctx: ToolContext): void {
   const provider = ctx.images.capabilities;
   const gifGuidance = (available: boolean) => available
-    ? ` Native GIF controls are enabled with this adapter${provider.nativeCli ? " via the compatible official Codex CLI, which uses the user’s existing ChatGPT sign-in; actual access is checked per request" : ""}: request output_format=gif, .gif output_path, or gif options, n=1. A confirmed native GIF is saved losslessly; preview is static. No silent fallback.`
+    ? ` Native animated GIF is supported: request output_format=gif, a .gif output_path, or gif options, with n=1. The service picks the GIF canvas (square 440×440 in testing, regardless of aspect_ratio) and its GIF is saved losslessly; the preview is a static first frame. No silent fallback.`
     : " Native animated GIF output is unavailable with this provider. No paid fallback.";
   server.registerTool(
     "generate_image",
@@ -350,7 +350,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "Sign-in and quota status",
       description:
-        "Show the legacy still-image integration’s sign-in, plan, credential source and usage-limit windows. Costs no image quota. For the native CLI animation route, use the official Codex CLI sign-in and usage UI; this status does not attest GIF entitlement.",
+        "Show the sign-in, plan, credential source and usage-limit windows used for still images and GIFs. Costs no image quota; it does not attest GIF entitlement.",
       inputSchema: {
         check_usage: z.boolean().default(true).describe("Also fetch current usage/quota from ChatGPT (default true)."),
       },
@@ -371,7 +371,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "Sign in with ChatGPT",
       description:
-        "Sign the legacy still-image integration in to the user’s ChatGPT account. Returns a link or code for the user; after approval call auth_status. The native CLI animation route uses the user’s separate existing official Codex CLI ChatGPT login; ask them to run codex login for that route instead.",
+        "Sign in to the user’s ChatGPT account (used for still images and GIFs). Returns a link or code for the user; after approval call auth_status.",
       inputSchema: {
         method: z
           .enum(["browser", "device"])

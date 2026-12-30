@@ -39,10 +39,8 @@ export interface RuntimeConfig {
   opencodeAuthFile: string;
   requestTimeoutMs: number;
   logLevel: LogLevel;
-  /** Auto-discover the documented native CLI route by default; codex-cli explicitly enables, off opts out. */
+  /** Native GIF is on by default; "off" (or an unrecognized value) disables it. */
   nativeAnimationMode?: string;
-  /** Optional absolute native Codex CLI executable (never a shell command). */
-  nativeCodexExecutable?: string;
   /** Never try to launch a browser (for headless machines / tests). */
   noBrowser: boolean;
 }
@@ -138,7 +136,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConfig 
     requestTimeoutMs: parsePositiveInt(env.CODEX_IMAGEGEN_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT_MS),
     logLevel: parseLogLevel(env.CODEX_IMAGEGEN_LOG_LEVEL),
     ...(env.CODEX_IMAGEGEN_NATIVE_ANIMATION?.trim() ? { nativeAnimationMode: env.CODEX_IMAGEGEN_NATIVE_ANIMATION.trim() } : {}),
-    ...(env.CODEX_IMAGEGEN_CODEX_CLI?.trim() ? { nativeCodexExecutable: expandHome(env.CODEX_IMAGEGEN_CODEX_CLI.trim()) } : {}),
     noBrowser: truthy(env.CODEX_IMAGEGEN_NO_BROWSER),
   };
+}
+
+/** `codex-cli` was the 0.3.2 opt-in value; it keeps GIF on so existing configs still work. */
+export function nativeAnimationEnabled(config: Pick<RuntimeConfig, "nativeAnimationMode">): boolean {
+  return [undefined, "auto", "on", "codex-cli"].includes(config.nativeAnimationMode);
 }

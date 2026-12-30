@@ -3,8 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { RootsListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import { AuthManager, authOptionsFromConfig } from "../auth/manager.js";
 import { ImagesClient } from "../backend/images-client.js";
-import { routeNativeAnimation, selectNativeAnimation } from "../backend/native-animation-route.js";
-import { loadConfig, type RuntimeConfig } from "../config.js";
+import { loadConfig, nativeAnimationEnabled, type RuntimeConfig } from "../config.js";
 import { PACKAGE_NAME, VERSION } from "../constants.js";
 import { History } from "../history.js";
 import { createLogger, type Logger } from "../log.js";
@@ -25,10 +24,10 @@ export function createDeps(config: RuntimeConfig, logger: Logger, fetchImpl?: ty
     userAgent: config.userAgent,
     timeoutMs: config.requestTimeoutMs,
     logger,
+    animation: nativeAnimationEnabled(config),
   };
   if (fetchImpl) imagesOptions.fetchImpl = fetchImpl;
-  const legacy = new ImagesClient(auth, imagesOptions);
-  const images = routeNativeAnimation(legacy, selectNativeAnimation(config));
+  const images = new ImagesClient(auth, imagesOptions);
   return {
     config,
     logger,
@@ -73,7 +72,6 @@ export async function runStdioServer(): Promise<void> {
     closing = true;
     logger.info("shutting down", { reason });
     deps.login.cancel();
-    deps.images.cancelPending?.();
     setTimeout(() => process.exit(code), 2_000).unref();
     try {
       await server.close();

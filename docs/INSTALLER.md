@@ -28,7 +28,11 @@ network needed at spawn) and to `npx -y codex-imagegen-mcp@<range> serve` for pr
 when running from the npx cache. Windows wraps npx/shims as `cmd /c`; GUI apps get absolute
 paths plus a PATH containing node. Global entries pin `CODEX_HOME`, `XDG_DATA_HOME` and the
 `CODEX_IMAGEGEN_*` location variables when they are set, because several clients pass only an
-allow-listed environment.
+allow-listed environment. `CODEX_IMAGEGEN_CREDENTIALS` and `CODEX_IMAGEGEN_NATIVE_ANIMATION`
+(only needed to turn GIF off) are pinned the same way.
+
+Native GIF needs no installer step, extra binary or Codex CLI. Clients discover the `gif`
+parameters from the server's tool list; reconnect or restart a client after upgrading.
 
 ## Skills
 

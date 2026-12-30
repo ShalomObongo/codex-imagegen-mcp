@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+- Native animated GIF generation and reference editing directly on the image endpoints already used for stills (`output_format`, `frame_count`, `frame_duration_ms`), with the same sign-in, usage limits and error handling. Live-verified on one ChatGPT Plus account through the packed MCP server; the service chose a 440×440 canvas. Access is checked by the service on each request, and a still image returned for a GIF request is rejected without retry or substitution.
+
+### Removed
+- The 0.3.2 Codex CLI adapter, its executable discovery and `CODEX_IMAGEGEN_CODEX_CLI`. Codex CLI is no longer needed for GIF. `CODEX_IMAGEGEN_NATIVE_ANIMATION=off` still turns GIF off, and `auto` or `codex-cli` keep it on.
+
 ## [0.3.2] - 2026-12-30
 
 ### Added

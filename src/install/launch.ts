@@ -89,7 +89,7 @@ export function npxSpec(version = VERSION): string {
  * Roo and Codex use allow-lists). Pinning them keeps every client on the same data directory
  * and credentials as the terminal. Only used for global installs: project files are shared.
  */
-const PINNED_ENV = ["CODEX_IMAGEGEN_HOME", "CODEX_IMAGEGEN_OUTPUT_DIR", "CODEX_IMAGEGEN_CREDENTIALS", "CODEX_HOME", "XDG_DATA_HOME", "CODEX_IMAGEGEN_NATIVE_ANIMATION", "CODEX_IMAGEGEN_CODEX_CLI"] as const;
+const PINNED_ENV = ["CODEX_IMAGEGEN_HOME", "CODEX_IMAGEGEN_OUTPUT_DIR", "CODEX_IMAGEGEN_CREDENTIALS", "CODEX_HOME", "XDG_DATA_HOME", "CODEX_IMAGEGEN_NATIVE_ANIMATION"] as const;
 
 export function pinnedEnvironment(ctx: InstallContext): Record<string, string> {
   const env: Record<string, string> = {};
@@ -101,10 +101,6 @@ export function pinnedEnvironment(ctx: InstallContext): Record<string, string> {
     }
     const raw = ctx.env[name]?.trim();
     if (!raw) continue;
-    if (name === "CODEX_IMAGEGEN_CODEX_CLI") {
-      if (pathApi(ctx).isAbsolute(raw)) env[name] = raw; // local executable, not a directory or shell command
-      continue;
-    }
     const dir = envDir(ctx, name) ?? (name.startsWith("CODEX_") ? pathApi(ctx).resolve(ctx.cwd, raw) : undefined);
     if (dir) env[name] = dir;
   }

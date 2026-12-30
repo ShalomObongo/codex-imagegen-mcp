@@ -8,9 +8,9 @@ A small, layered codebase: two entry points, a shared engine, and three focused 
 
 **On this page:** [Module map](#module-map) · [Modules](#modules) · [Request flow](#request-flow-generate_image) · [Design decisions](#design-decisions)
 
-## Native animation route
+## Native animation
 
-`src/backend/native-animation-route.ts` discovers a compatible trusted local official CLI (or an explicitly selected executable), advertises GIF only when its documented feature and isolation options are present, and routes still images independently to the existing legacy adapter. `src/backend/native-codex-cli.ts` checks the official CLI's existing ChatGPT login on request, runs an isolated native animation session, enforces bounded/cancellable process I/O and only accepts the native thread's single verified animated GIF. The shared `generation.ts` pipeline preserves the original GIF, animation metadata, resource hash and static preview. No private GIF transport, copied credentials or automatic API fallback is introduced.
+GIF is not a separate route. `ImagesClient` adds `output_format`, `frame_count` and `frame_duration_ms` to the same generation or edit request used for stills, with the same auth and error handling, and requires a GIF back. The shared `generation.ts` pipeline decodes and validates it, then preserves the original bytes, animation metadata, resource hash and static preview. There is no child process, Codex runtime or local frame assembly.
 
 ## Module map
 
@@ -113,7 +113,7 @@ Each variant is saved **as soon as it arrives**, so partial success is kept even
 ## Design decisions
 
 - **Legacy compatibility only.** Native desktop behavior is not a third-party access contract. The public Images API is a separate billed surface, not part of this package. Read the [compatibility profile](DESKTOP-COMPATIBILITY.md).
-- **Capability honesty.** The portable profile cites the desktop baseline and labels legacy access unverified. `ImageProvider` explicitly declares native animation capability per operation. The shared engine gates GIF requests before reference loading or generation; the legacy adapter declares no animation and never receives native GIF parameters. Tests inject an offline capable provider; no additional live provider, flags or automatic paid fallback is shipped.
+- **Capability honesty.** The portable profile cites the desktop baseline and labels legacy access unverified. `ImageProvider` explicitly declares native animation capability per operation. The shared engine gates GIF requests before reference loading or generation when an adapter does not declare it. The bundled adapter declares it unless `CODEX_IMAGEGEN_NATIVE_ANIMATION=off`; the service still decides access. No automatic paid fallback is shipped.
 - **Borrowing is read-only.** Refresh tokens are single-use, so a second refresher would sign the owning app out. Borrowed tokens are used until they expire, and are never refreshed or written.
 - **Refresh is lock-serialized.** Clients spawn several server processes (opencode runs one per project). A lock file plus a re-read under the lock means exactly one refresh per rotation.
 - **Honest parameters.** Aspect ratio is a prompt hint, variants are independent requests, and JPEG is locally converted where needed. No exact model, size or quality guarantees.

@@ -4,7 +4,7 @@
 
 # Documentation
 
-codex-imagegen-mcp is a desktop-inspired MCP image and native GIF workflow. Native animation uses a compatible official Codex CLI; legacy still-image provider access is unverified. These pages cover how to use it, how it signs in, where it plugs in, and how it works.
+codex-imagegen-mcp is a desktop-inspired MCP image and native GIF workflow. Stills and GIF use the same direct image route; provider access is unverified. These pages cover how to use it, how it signs in, where it plugs in, and how it works.
 
 <table>
   <tr>
@@ -43,7 +43,7 @@ codex-imagegen-mcp is a desktop-inspired MCP image and native GIF workflow. Nati
   </tr>
 </table>
 
-Read [native GIF setup and usage](TOOLS.md#native-gif-animation-provider-dependent) for the automatically detected animation feature and [desktop compatibility and migration](DESKTOP-COMPATIBILITY.md) for the 0.3 changes, provider limits, image artifact IDs and history controls.
+Read [native GIF setup and usage](TOOLS.md#native-gif-animation-provider-dependent) for animation and [desktop compatibility and migration](DESKTOP-COMPATIBILITY.md) for the 0.3 changes, provider limits, image artifact IDs and history controls.
 
 ## Where to start
 
@@ -70,7 +70,6 @@ flowchart LR
     agent -- "tools/call" --> server
     server -- "OAuth · refresh" --> oauth
     server -- "Bearer token" --> backend
-    server -- "GIF-only native CLI (own login)" --> native["Official Codex CLI"]
     server -- "PNG/JPEG/GIF, never overwritten" --> files
     classDef ink fill:#2A2523,stroke:#9A8C76,color:#E4D9C6
     classDef rust fill:#A6553B,stroke:#7E3F2B,color:#FFFFFF

@@ -11,11 +11,11 @@ import { readResponseBytes } from "../src/util/http.js";
 import { tempDir } from "./helpers/env.js";
 import { testPng } from "./helpers/mock-openai.js";
 
-test("offline capability profile does not expose gated animation, model selection or paid fallback", () => {
+test("offline capability profile does not claim entitlement, model selection or paid fallback", () => {
   assert.equal(CAPABILITIES.desktop_baseline.bundled_cli, "0.180.0-alpha.5.1");
   assert.equal(CAPABILITIES.live_entitlement, "not_verified");
   assert.equal(CAPABILITIES.charge_fallback, false);
-  assert.ok(CAPABILITIES.unavailable.includes("gif"));
+  assert.ok(CAPABILITIES.unavailable.includes("model_selection"));
 });
 
 test("scoped artifact IDs reject other workspaces, changed bytes, legacy and explicit external paths", async () => {

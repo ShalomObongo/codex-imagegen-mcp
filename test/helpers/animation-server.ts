@@ -11,7 +11,7 @@ import { testPng } from "./mock-openai.js";
 
 const root = process.argv[2];
 if (!root) throw new Error("Fixture scratch directory required.");
-const config = loadConfig({ CODEX_IMAGEGEN_HOME: path.join(root,"home"), CODEX_IMAGEGEN_OUTPUT_DIR:path.join(root,"library"), CODEX_HOME:path.join(root,"codex"), CODEX_IMAGEGEN_NO_BROWSER:"1", CODEX_IMAGEGEN_HISTORY:"full", CODEX_IMAGEGEN_CREDENTIALS:"own", CODEX_IMAGEGEN_NATIVE_ANIMATION:"off" });
+const config = loadConfig({ CODEX_IMAGEGEN_HOME: path.join(root,"home"), CODEX_IMAGEGEN_OUTPUT_DIR:path.join(root,"library"), CODEX_HOME:path.join(root,"codex"), CODEX_IMAGEGEN_NO_BROWSER:"1", CODEX_IMAGEGEN_HISTORY:"full", CODEX_IMAGEGEN_CREDENTIALS:"own" });
 const forbidNetwork: typeof fetch = async () => { throw new Error("Network forbidden in animation fixture."); };
 const deps = createDeps(config,silentLogger,forbidNetwork);
 const provider: ImageProvider = {
