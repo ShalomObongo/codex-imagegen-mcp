@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
 ### Added
 - Native animated GIF generation and reference editing directly on the image endpoints already used for stills (`output_format`, `frame_count`, `frame_duration_ms`), with the same sign-in, usage limits and error handling. Live-verified on one ChatGPT Plus account through the packed MCP server; the service chose a 440×440 canvas. Access is checked by the service on each request, and a still image returned for a GIF request is rejected without retry or substitution.
 
@@ -230,7 +232,8 @@ First release.
   - A real device-code request (`XXXX-XXXXX` code, 5 s interval).
 - opencode 1.18.32: `opencode mcp list` shows the server connected, and the skill loads. Ran end to end with `openai/gpt-5.5` (skill → generate, transparent) and `github-copilot/claude-sonnet-5` (auth_status → 16:9 generate + transparent edit).
 
-[Unreleased]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/ShalomObongo/codex-imagegen-mcp/compare/v0.2.3...v0.3.0
