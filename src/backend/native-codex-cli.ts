@@ -239,7 +239,7 @@ async function nativeGif(home: string, threadId: string, started: number): Promi
 
 export class NativeCodexCliProvider implements ImageProvider {
   readonly capabilities = {
-    id: "native_codex_cli_animation", label: "opt-in native Codex CLI animation (live entitlement unverified)",
+    id: "native_codex_cli_animation", label: "native Codex CLI animation (account access checked per request)",
     access: "supported_provider", officialThirdPartyImageApi: false,
     nativeAnimation: { generate: true, edit: true },
   } as const satisfies ProviderCapabilities;

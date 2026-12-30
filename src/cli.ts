@@ -24,7 +24,7 @@ import { formatBytes, formatSeconds } from "./util/format.js";
 import { cliInvocation, serverCommand } from "./util/invocation.js";
 
 const HELP = `${PACKAGE_NAME} ${VERSION}
-Legacy Codex still-image compatibility plus an optional first-party Codex CLI animation route (live GIF unverified; no paid fallback)
+Legacy Codex still-image compatibility plus native GIF via a compatible official Codex CLI (account access required; no paid fallback)
 + Agent Skill for opencode, Claude Code, Codex, Cursor, VS Code, Gemini CLI and 20 more tools.
 
 Usage: ${PACKAGE_NAME} <command> [options]
@@ -57,7 +57,7 @@ Images (terminal use; the same engine as the MCP tools)
       --image-id <id>       scoped saved artifact ID (repeatable, instead of --image)
       -a, --aspect <ratio>  ${ASPECT_RATIOS.join(", ")}
       -b, --background <auto|transparent|opaque>   -n <1-4>   --format <png|jpeg|gif>   --overwrite   --json
-      --gif  --frame-count <2-16>  --frame-duration-ms <20-2000>  (native GIF: set CODEX_IMAGEGEN_NATIVE_ANIMATION=codex-cli; see capabilities)
+      --gif  --frame-count <2-16>  --frame-duration-ms <20-2000>  (native GIF: auto-detected compatible Codex CLI; see capabilities)
   remove-bg <input>         Remove a flat background locally (chroma key) -> transparent PNG
       -o, --out <path>  --key-color <#hex>  --hard  --no-despill  --tolerance <n>
       --transparent-threshold <n>  --opaque-threshold <n>  --edge-contract <n>  --edge-feather <n>  --overwrite
@@ -67,7 +67,7 @@ Server
 
 Environment: CODEX_IMAGEGEN_HOME, CODEX_IMAGEGEN_OUTPUT_DIR, CODEX_IMAGEGEN_CREDENTIALS
 (auto|own|codex|opencode), CODEX_IMAGEGEN_TIMEOUT_MS, CODEX_IMAGEGEN_LOG_LEVEL, CODEX_IMAGEGEN_HISTORY (full|metadata|off), CODEX_HOME.
-Opt-in GIF: CODEX_IMAGEGEN_NATIVE_ANIMATION=codex-cli; optional CODEX_IMAGEGEN_CODEX_CLI=<absolute executable>.
+Native GIF: CODEX_IMAGEGEN_NATIVE_ANIMATION=auto (default)|codex-cli|off; optional CODEX_IMAGEGEN_CODEX_CLI=<absolute executable>.
 Docs: README.md and docs/ in the package.`;
 
 function out(line = ""): void {

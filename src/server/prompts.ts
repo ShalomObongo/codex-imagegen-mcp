@@ -7,7 +7,8 @@ const CHECKLIST = [
   "Classify the request (use case + asset type) and write a structured prompt: Use case, Asset type, Primary request, Scene/backdrop, Subject, Style/medium, Composition/framing, Lighting/mood, Color palette, Text (verbatim), Constraints, Avoid.",
   "Keep the user's details; only add detail that materially improves the result.",
   "Pick aspect_ratio from the intended use; use background=\"transparent\" when the asset needs alpha.",
-  "Inspect the returned preview; iterate with one targeted change if something is off.",
+  "For an animation request, read imagegen://capabilities and use GIF only if advertised: output_format=gif, n=1, optional gif.frame_count and gif.frame_duration_ms. Review the full GIF, not only the static preview. Respect quota or denial; never substitute a still or paid route.",
+  "Inspect the returned preview; iterate with one targeted change if something is off, only if the user wants more generation and the service permits it.",
   "Save project assets inside the workspace (output_path) without overwriting existing files, and report the final path(s).",
 ];
 

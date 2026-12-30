@@ -1,7 +1,7 @@
 {
   "name": "codex-imagegen-mcp",
   "version": "0.3.1",
-  "description": "MCP server + Agent Skill that brings OpenAI Codex's image generation to your coding tools, with a one-command installer for opencode, Claude Code, Codex, Cursor, VS Code, Gemini CLI and 20 more. Legacy Codex compatibility; access unverified, no paid fallback.",
+  "description": "MCP server + Agent Skill that brings OpenAI Codex's image generation to your coding tools, with a one-command installer for opencode, Claude Code, Codex, Cursor, VS Code, Gemini CLI and 20 more. Native GIF via compatible Codex CLI; legacy still-image access unverified, no paid fallback.",
   "license": "Apache-2.0",
   "author": "Shalom Obongo (https://github.com/ShalomObongo)",
   "repository": {

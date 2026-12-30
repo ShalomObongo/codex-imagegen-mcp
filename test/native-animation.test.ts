@@ -22,7 +22,7 @@ const cli = path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../src/cl
 let root:string,workspace:string,client:Client;
 async function fixtureClient(mode?:string, project=workspace):Promise<Client>{
   const client=new Client({name:"native-animation-test",version:"1.0.0"});
-  await client.connect(new StdioClientTransport({command:process.execPath,args:[entry,root,...(mode?[mode]:[])],cwd:project,env:getDefaultEnvironment(),stderr:"pipe"}));
+  await client.connect(new StdioClientTransport({command:process.execPath,args:[entry,root,...(mode?[mode]:[])],cwd:project,env:{...getDefaultEnvironment(),CODEX_IMAGEGEN_NATIVE_ANIMATION:"off"},stderr:"pipe"}));
   await client.listTools();return client;
 }
 before(async()=>{root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),"imagegen-native-animation-")));workspace=path.join(root,"workspace");await fs.mkdir(workspace);client=await fixtureClient();});

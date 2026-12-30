@@ -39,7 +39,7 @@ export interface RuntimeConfig {
   opencodeAuthFile: string;
   requestTimeoutMs: number;
   logLevel: LogLevel;
-  /** Explicit opt-in to the documented first-party native Codex CLI animation harness. */
+  /** Auto-discover the documented native CLI route by default; codex-cli explicitly enables, off opts out. */
   nativeAnimationMode?: string;
   /** Optional absolute native Codex CLI executable (never a shell command). */
   nativeCodexExecutable?: string;

@@ -3,9 +3,9 @@
 </p>
 
 <p align="center">
-  <b>Desktop-inspired image workflows for MCP clients.</b><br>
+  <b>Desktop-inspired image and animated GIF workflows for MCP clients.</b><br>
   Generate and edit images from opencode, Claude Code, Codex, Cursor, VS Code, Gemini CLI and 20 more tools.<br>
-  Legacy still-image compatibility; optional first-party CLI GIF route (live animation unverified). No automatic paid API fallback.
+  Native GIF via a compatible official Codex CLI; legacy still-image compatibility. No automatic paid API fallback.
 </p>
 
 <p align="center">
@@ -29,7 +29,7 @@
 <br>
 
 > [!IMPORTANT]
-> This is an unofficial legacy compatibility integration, not an officially supported ChatGPT-plan image API. Current account/service access is unverified; [official ChatGPT plan OAuth limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) exclude hosted image generation. Do not bypass denied access. See [Desktop compatibility](docs/DESKTOP-COMPATIBILITY.md). Use the offline `capabilities` command to see supported local behavior.
+> This third-party MCP is not an official ChatGPT-plan image API. The legacy PNG/JPEG integration remains unofficial and its current access is unverified; GIF uses the installed official Codex CLI with its normal account limits. [official ChatGPT plan OAuth limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) exclude hosted image generation. Do not bypass denied access. See [Desktop compatibility](docs/DESKTOP-COMPATIBILITY.md). Use the offline `capabilities` command to see supported local behavior.
 
 ## What's new in 0.3
 
@@ -40,21 +40,19 @@
 
 [Compatibility and migration details →](docs/DESKTOP-COMPATIBILITY.md) · [Changelog →](CHANGELOG.md)
 
-### Opt-in native GIF animation (unreleased)
+### Native GIF animation (v0.3.2)
 
-v0.3.1 introduced the lossless GIF pipeline, verified with synthetic fixtures. This development version adds an **explicitly opt-in first-party Codex CLI route** for GIF generation/editing; the default legacy integration stays PNG/JPEG-only. OpenAI documents the per-session animation feature in its [Codex CLI 0.168.0 changelog](https://learn.chatgpt.com/docs/changelog?date=2026-11-13). The local Codex CLI must expose that feature and the required isolation options. **Live native GIF generation has not been verified**; account and service support may still deny it. No private GIF endpoint, copied credentials, or paid fallback is used.
-
-From this checked-out and built version, enable the route for one local process:
+**Create real looping animated GIFs from prompts or still-image references.** v0.3.2 automatically enables the official native Codex CLI route when it discovers a compatible local CLI. This was verified end-to-end using the installed ChatGPT desktop bundle (Codex 0.180.0-alpha.5.1): both live prompt-to-GIF and still-reference-to-GIF produced genuine three-frame animations, 250 ms per frame, with infinite looping, distinct decoded frames and byte-identical artifact retrieval. Individual account access, CLI version and service policy may vary.
 
 ```bash
-CODEX_IMAGEGEN_NATIVE_ANIMATION=codex-cli node dist/src/cli.js capabilities
+codex-imagegen-mcp capabilities
 ```
 
-For the MCP server, set `CODEX_IMAGEGEN_NATIVE_ANIMATION=codex-cli` in that server's environment and restart the MCP connection. Optionally set `CODEX_IMAGEGEN_CODEX_CLI` to an absolute path to your official Codex executable (the macOS ChatGPT bundle's CLI is discovered automatically; a native `codex` / `codex.exe` on an absolute PATH entry is also supported). Use `codex login` with **ChatGPT**, not an API key. The MCP does not change your Codex settings or copy credentials. The flag applies only within each GIF session. The offline `native_cli_animation.status` field reports `ready` when local support is detected, not live entitlement. If it is unavailable, PNG/JPEG continue to work through the original path.
+If `native_cli_animation.status` is `ready`, the server advertises GIF and frame/timing controls. **No additional setup** is necessary with a compatible official CLI and existing ChatGPT sign-in. Install or update Codex if the capability is unavailable, then reconnect your MCP client; use `codex login` with ChatGPT (not an API key). Default discovery prefers the macOS desktop bundle, then a trusted native executable on an absolute PATH entry. For other installations, set `CODEX_IMAGEGEN_CODEX_CLI` to the absolute official executable path. `CODEX_IMAGEGEN_NATIVE_ANIMATION=auto` is the default, `codex-cli` is a compatible explicit selection, and `off` disables GIF discovery entirely. Global installers also accept `--env CODEX_IMAGEGEN_NATIVE_ANIMATION=off`.
 
-Choose `output_format: "gif"` (or a `.gif` destination) and optionally `gif: { "frame_count": 3, "frame_duration_ms": 250 }`, with `n: 1`. The native CLI uses its normal account limits and may return errors, a still image, or no valid animation; the MCP fails closed unless an actual multi-frame GIF is verified. No local assembly, still-image substitution or automatic retry. The original native artifact remains in Codex's own image library, and the MCP copies only verified bytes to the selected destination. Separate `auth_status`/`sign_in` tools continue to describe the legacy route.
+Choose `output_format: "gif"` (or a `.gif` destination) and optionally `gif: { "frame_count": 3, "frame_duration_ms": 250 }`, with `n: 1`. The [official Codex CLI animation opt-in](https://learn.chatgpt.com/docs/changelog?date=2026-11-13) is applied for each isolated native request, never persisted to your Codex settings. The official CLI handles its own sign-in and usage; no copied tokens, private GIF endpoint or paid fallback. PNG/JPEG remain on the original legacy route. The MCP accepts genuine native GIFs only, verifies and preserves their bytes, and returns a static first-frame preview. No local animation assembly, static-image substitution, or automatic retry.
 
-[Setup, constraints and results →](docs/TOOLS.md#native-gif-animation-provider-dependent) · [Issue #16](https://github.com/ShalomObongo/codex-imagegen-mcp/issues/16) remains open until live GIF generation is verified.
+[Setup, constraints and results →](docs/TOOLS.md#native-gif-animation-provider-dependent)
 
 ## What it does
 
@@ -236,19 +234,19 @@ codex-imagegen-mcp logout           # remove and revoke this tool's own sign-in
 ```
 
 > [!IMPORTANT]
-> OpenAI refresh tokens are **single-use**. The legacy integration never refreshes or modifies borrowed sign-ins. The opt-in native animation route lets the official Codex CLI manage its own login. Its own tokens are stored `0600` and refreshed under a lock shared by every server process. [Authentication in depth →](docs/AUTH.md)
+> OpenAI refresh tokens are **single-use**. The legacy integration never refreshes or modifies borrowed sign-ins. The native animation route lets the official Codex CLI manage its own login. The legacy MCP’s own tokens are stored `0600` and refreshed under a lock shared by its processes. [Authentication in depth →](docs/AUTH.md)
 
 ## Tools
 
 | Tool | What it does | Key parameters |
 |---|---|---|
-| `generate_image` | A new image from a prompt; [native GIF animation](docs/TOOLS.md#native-gif-animation-provider-dependent) with a capable provider | `prompt` · `aspect_ratio` · `background` · `n` · `output_path` · `output_format` · `gif` (provider-dependent) |
-| `edit_image` | Edit images using 1–5 ordered explicit references; guide native animation with a capable provider | `images` **or** `image_ids` · `prompt` · same options |
+| `generate_image` | A new PNG/JPEG or [native animated GIF](docs/TOOLS.md#native-gif-animation-provider-dependent) from a prompt | `prompt` · `aspect_ratio` · `background` · `n` · `output_path` · `output_format` · `gif` (provider-dependent) |
+| `edit_image` | Edit images using 1–5 ordered explicit references; animate still images with the native CLI | `images` **or** `image_ids` · `prompt` · same options |
 | `remove_background` | Cut a flat backdrop out locally (no quota) | `input_path` · `key_color` (auto) · `output_path` |
 | `auth_status` | Sign-in, plan, credential source, usage windows | `check_usage` |
 | `sign_in` | Start a ChatGPT sign-in and return a link or code for you | `method` (`browser` · `device`) |
 
-**Animation availability:** the default legacy provider exposes only PNG/JPEG. Explicitly opt in with `CODEX_IMAGEGEN_NATIVE_ANIMATION=codex-cli` and a compatible installed official Codex CLI; only then are `output_format: "gif"` and the `gif.frame_count` / `gif.frame_duration_ms` controls advertised. Check `imagegen://capabilities` first. Local readiness is not confirmation of live entitlement, and no live native GIF has been verified. [Animation reference →](docs/TOOLS.md#native-gif-animation-provider-dependent)
+**Animation availability:** a compatible installed official Codex CLI activates GIF automatically. `output_format: "gif"`, `gif.frame_count` and `gif.frame_duration_ms` become available in `generate_image` and `edit_image`; use `imagegen://capabilities` to check local readiness. Live native generation and reference editing were verified on the desktop baseline, but each user’s account/service access is checked at request time. PNG/JPEG continue to use the original route; opt out with `CODEX_IMAGEGEN_NATIVE_ANIMATION=off`. [Animation reference →](docs/TOOLS.md#native-gif-animation-provider-dependent)
 
 The server also exposes the offline `imagegen://capabilities` resource, scoped `imagegen://history`, `imagegen://images/{id}` and `imagegen://skill/*`, and the prompts `generate` and `edit`. In opencode the prompts appear as `/imagegen:generate` and `/imagegen:edit`. [Full reference →](docs/TOOLS.md)
 
@@ -260,11 +258,12 @@ The CLI uses the same engine as the MCP tools:
 codex-imagegen-mcp generate "a watercolor fox in a snowy forest" -a 16:9 -o art/fox.png
 codex-imagegen-mcp generate "Image 1: add a tiny straw hat; keep everything else" \
   -i assets/cactus.png -b transparent -o assets/cactus-hat.png
+codex-imagegen-mcp generate "a simple looping fox animation" --gif --frame-count 3 --frame-duration-ms 250 -o art/fox.gif
 codex-imagegen-mcp remove-bg sprite-on-green.png -o sprite.png
 codex-imagegen-mcp config zed              # print a tool's config snippet to add by hand
 ```
 
-The CLI recognizes `--gif`, `--format gif`, `--frame-count` and `--frame-duration-ms`. Set `CODEX_IMAGEGEN_NATIVE_ANIMATION=codex-cli` for the opt-in first-party route. Without a ready native CLI, GIF requests fail before contacting the legacy provider. Live GIF generation remains unverified.
+The CLI recognizes `--gif`, `--format gif`, `--frame-count` and `--frame-duration-ms`. With a compatible official Codex CLI discovered locally, the native route is automatically enabled. Without a ready CLI, GIF fails before contacting the legacy provider. Use `capabilities` to check readiness and `CODEX_IMAGEGEN_NATIVE_ANIMATION=off` to disable discovery.
 
 ## Supported tools
 
@@ -395,7 +394,7 @@ gh attestation verify codex-imagegen-mcp-X.Y.Z.tgz --repo ShalomObongo/codex-ima
 | `CODEX_IMAGEGEN_OUTPUT_DIR` | `$CODEX_IMAGEGEN_HOME/images` | Where images go when no `output_path` is given |
 | `CODEX_IMAGEGEN_CREDENTIALS` | `auto` | `auto` (own → Codex → opencode), or pin `own`, `codex` or `opencode` |
 | `CODEX_IMAGEGEN_TIMEOUT_MS` | `300000` | Per-request timeout for the image service / native CLI |
-| `CODEX_IMAGEGEN_NATIVE_ANIMATION` | unset | Explicit `codex-cli` opt-in for GIF only (local support checked; live entitlement unverified) |
+| `CODEX_IMAGEGEN_NATIVE_ANIMATION` | `auto` | Detect compatible native Codex CLI for GIF only; `codex-cli` explicit selection; `off` disables detection. Account access checked on request. |
 | `CODEX_IMAGEGEN_CODEX_CLI` | auto-discover | Optional absolute official Codex executable path (not a shell command) |
 | `CODEX_IMAGEGEN_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` or `silent`; the log is `$CODEX_IMAGEGEN_HOME/server.log` |
 | `CODEX_IMAGEGEN_NO_BROWSER` | unset | Never open a browser automatically |

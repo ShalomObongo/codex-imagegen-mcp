@@ -5,8 +5,10 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
-- Explicit opt-in native Codex CLI animation adapter (`CODEX_IMAGEGEN_NATIVE_ANIMATION=codex-cli`, optional absolute `CODEX_IMAGEGEN_CODEX_CLI` path). The official Nov 13 Codex changelog documents the per-session GIF feature. Local compatibility discovery exposes GIF controls only when the required installed CLI flags are confirmed; PNG/JPEG continue on the existing legacy path. The new native route has not been exercised with live or mock generation. No direct private GIF endpoint, credentials transfer, or API-key fallback.
-- Bounded, ephemeral native CLI execution with ordinary ChatGPT authentication, isolated still references, scoped native artifact validation, cancellation and no automatic fallback/retry. Accept only a confirmed actual animated GIF; report lossless bytes and real animation metadata through the existing pipeline.
+- Live native animated GIF generation and still-reference-guided editing through the official Codex CLI, using OpenAI’s documented per-session animation opt-in and normal ChatGPT authentication. Verified both actual live MCP calls on desktop CLI 0.180.0-alpha.5.1: three distinct frames with 250 ms delays, infinite loop, original byte preservation and matching native artifact/resource hashes. Account and CLI/service availability can vary.
+- Automatic detection of a compatible native CLI for GIF (`CODEX_IMAGEGEN_NATIVE_ANIMATION=auto` or unset), explicit selection (`codex-cli` and optional absolute `CODEX_IMAGEGEN_CODEX_CLI`), and opt-out (`off`). Discovery is bounded, uses normal local version/help/feature listing, and excludes unsafe project/temp/world-writable candidates. PNG/JPEG retain their independent legacy route.
+- Ephemeral native CLI execution, isolated still references, scoped native artifact validation, timeout and cancellation; no direct private GIF endpoint, credential copying, separate paid API, static-image substitution or automatic retry. Fail closed when the native service rejects or returns a non-GIF result.
+- Permanent offline synthetic CLI integration and routing tests, including still-image regressions, GIF generation/edits, verified frame and resource metadata, malformed/static/artifact rejection, API-key login denial, quota handling and no fallback.
 
 ## [0.3.1] - 2026-12-29
 

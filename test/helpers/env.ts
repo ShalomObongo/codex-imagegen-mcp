@@ -18,6 +18,7 @@ export function testEnv(root: string, mock: MockOpenAI, extra: Record<string, st
     CODEX_IMAGEGEN_BASE_URL: `${mock.url}/backend-api/codex`,
     CODEX_IMAGEGEN_AUTH_ISSUER: mock.url,
     CODEX_IMAGEGEN_CREDENTIALS: "own",
+    CODEX_IMAGEGEN_NATIVE_ANIMATION: "off",
     CODEX_IMAGEGEN_NO_BROWSER: "1",
     CODEX_IMAGEGEN_LOG_LEVEL: "debug",
     CODEX_HOME: path.join(root, "codex"),

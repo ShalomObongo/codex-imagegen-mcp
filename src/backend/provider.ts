@@ -53,6 +53,7 @@ export interface CreatedImage {
 export interface NativeCliReadiness {
   readonly status: "ready" | "unavailable";
   readonly cli_version?: string;
+  readonly activation?: "auto" | "explicit";
   readonly detail: string;
 }
 export interface ProviderCapabilities {
