@@ -17,6 +17,10 @@ How the image generation in OpenAI Codex really works. These findings come from 
 
 **On this page:** [Two layers](#two-layers-a-skill-and-a-built-in-tool) · [The HTTP API](#the-http-api) · [What the service honors](#what-the-service-honors) · [Newer image models](#newer-image-models) · [Quota and rate limits](#quota-and-rate-limits) · [Output files](#output-files) · [Compared with Codex](#compared-with-codexs-built-in-tool)
 
+## Native GIF route (v0.3.2)
+
+The HTTP details in this document describe the historical still-image compatibility route only. Native GIF requests use the compatible installed official Codex CLI through its documented one-session animation option, with its own existing ChatGPT login and normal usage limits. The MCP does not send undocumented GIF HTTP requests, copy tokens or use a separate paid fallback. The official CLI's returned multi-frame GIF is checked and copied losslessly. Both live native generation and still-reference editing were verified on the desktop CLI 0.180.0-alpha.5.1; current account/provider support can differ. See [native animation setup and parameters](TOOLS.md#native-gif-animation-provider-dependent).
+
 ## Two layers: a skill and a built-in tool
 
 ```mermaid

@@ -49,16 +49,28 @@ export interface CreatedImage {
   elapsedMs: number;
   credentialSource?: CredentialSource;
 }
+/** Client-side readiness only; this never asserts service/plan entitlement. */
+export interface NativeCliReadiness {
+  readonly status: "ready" | "unavailable";
+  readonly cli_version?: string;
+  readonly activation?: "auto" | "explicit";
+  readonly detail: string;
+}
 export interface ProviderCapabilities {
   readonly id: string;
   readonly label: string;
   readonly access: "unverified_undocumented" | "supported_provider" | "offline_test";
   readonly officialThirdPartyImageApi: boolean;
   readonly nativeAnimation: { readonly generate: boolean; readonly edit: boolean };
+  readonly nativeCli?: NativeCliReadiness;
 }
 export interface ImageProvider {
   readonly capabilities: ProviderCapabilities;
   createImage(req: CreateImageRequest, options?: { signal?: AbortSignal }): Promise<CreatedImage>;
+  /** Actual route for recording request history/results when an adapter routes by format. */
+  providerForRequest?(animation: boolean): ProviderCapabilities;
+  /** Cancel children on MCP server shutdown (no provider fallback). */
+  cancelPending?(): void;
   /** Optional: existing ChatGPT usage reporting; not required to implement native generation. */
   getUsage?(options?: { signal?: AbortSignal }): Promise<UsageSnapshot & { credentialSource: CredentialSource }>;
 }

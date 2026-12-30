@@ -180,6 +180,7 @@ export async function runGeneration(deps: GenerationDeps, req: GenerationRequest
     if (req.n !== 1) throw new ImagegenError("invalid_input", "Native GIF output supports exactly one animation per call (n=1).");
     animation = normalizeAnimation(req.gif);
   }
+  const actualProvider = deps.images.providerForRequest?.(animation !== undefined) ?? deps.images.capabilities;
   const inputs = req.imageIds?.length
     ? await Promise.all(req.imageIds.map(async (id) => {
         const { entry, bytes } = await deps.history.resolveArtifact(id, ctx.baseDir, deps.config.outputDir, MAX_INPUT_IMAGE_BYTES);
@@ -282,7 +283,7 @@ export async function runGeneration(deps: GenerationDeps, req: GenerationRequest
           prompt: promptSent,
           elapsed_ms: created.elapsedMs,
           ...(created.credentialSource ? { credential_source: created.credentialSource } : {}),
-          provider: deps.images.capabilities.id,
+          provider: actualProvider.id,
           workspace_id: scope,
           sha256: digest(encoded.data),
         };
@@ -315,7 +316,7 @@ export async function runGeneration(deps: GenerationDeps, req: GenerationRequest
     inputs,
     warnings,
     elapsedMs: Date.now() - started,
-    provider: deps.images.capabilities.id,
-    providerLabel: deps.images.capabilities.label,
+    provider: actualProvider.id,
+    providerLabel: actualProvider.label,
   };
 }

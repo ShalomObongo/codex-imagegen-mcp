@@ -8,6 +8,10 @@ A small, layered codebase: two entry points, a shared engine, and three focused 
 
 **On this page:** [Module map](#module-map) · [Modules](#modules) · [Request flow](#request-flow-generate_image) · [Design decisions](#design-decisions)
 
+## Native animation route
+
+`src/backend/native-animation-route.ts` discovers a compatible trusted local official CLI (or an explicitly selected executable), advertises GIF only when its documented feature and isolation options are present, and routes still images independently to the existing legacy adapter. `src/backend/native-codex-cli.ts` checks the official CLI's existing ChatGPT login on request, runs an isolated native animation session, enforces bounded/cancellable process I/O and only accepts the native thread's single verified animated GIF. The shared `generation.ts` pipeline preserves the original GIF, animation metadata, resource hash and static preview. No private GIF transport, copied credentials or automatic API fallback is introduced.
+
 ## Module map
 
 ```mermaid

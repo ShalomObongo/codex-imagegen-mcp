@@ -1,13 +1,13 @@
 ---
 name: imagegen-mcp
-description: Generate or edit raster images (photos, illustrations, textures, sprites, icons, product shots, mockups, transparent cutouts) with the imagegen MCP tools, through a legacy Codex compatibility integration (third-party access unverified; no paid API fallback). Use when the task benefits from an AI-created bitmap, when transforming an existing image, or when deriving variants from reference images. Do not use when the result is better made as SVG/vector/HTML/CSS/canvas code or by extending an existing icon or logo system in the repo.
+description: Generate or edit raster images (photos, illustrations, textures, sprites, icons, product shots, mockups, transparent cutouts) with the imagegen MCP tools, through a legacy Codex compatibility integration (third-party access unverified) or the compatible official Codex CLI native GIF route (live verified on desktop baseline; account access required; no paid API fallback). Use when the task benefits from an AI-created bitmap, when transforming an existing image, or when deriving variants from reference images. Do not use when the result is better made as SVG/vector/HTML/CSS/canvas code or by extending an existing icon or logo system in the repo.
 ---
 
-**Compatibility:** read `imagegen://capabilities` before assuming image options or access. Choose explicit `images` or `image_ids` (not both) for edits. The bundled legacy provider does not support native GIF generation or model selection. Native animation options must never be used unless the selected adapter explicitly advertises the requested operation; currently no live native GIF provider is shipped. Do not bypass an access denial, and do not repeat an ambiguous failed generation automatically.
+**Compatibility:** read `imagegen://capabilities` before assuming image options or access. Choose explicit `images` or `image_ids` (not both) for edits. The bundled legacy provider does not support native GIF generation or model selection. Native animation options must never be used unless the selected adapter explicitly advertises the requested operation; the first-party Codex CLI route automatically advertises GIF when local support is detected. Live generation and still-reference editing were verified on the desktop baseline; actual account access is checked at request time. Do not bypass an access denial, and do not repeat an ambiguous failed generation automatically.
 
 # Image Generation Skill (imagegen MCP)
 
-Generates or edits images for the current project — website and game assets, UI and product mockups, wireframes, logo exploration, photorealistic images, infographics — using the **imagegen MCP server**. The bundled provider is legacy Codex compatibility, not an officially supported third-party ChatGPT-plan image API; current access is unverified. No separate API provider or paid fallback is shipped.
+Generates or edits images for the current project — website and game assets, UI and product mockups, wireframes, logo exploration, photorealistic images, infographics — using the **imagegen MCP server**. The bundled provider is legacy Codex compatibility, not an officially supported third-party ChatGPT-plan image API; current access is unverified. For available native GIF, the server uses the official local Codex CLI and its existing ChatGPT login. No separate API provider or paid fallback is shipped.
 
 ## Tools
 
@@ -15,11 +15,11 @@ Tool names are prefixed by the client: `imagegen_generate_image` in opencode, `m
 
 | Tool | Use it to |
 |---|---|
-| `generate_image` | Create a new image from a prompt. |
-| `edit_image` | Change existing image(s), or generate guided by 1-5 reference images. |
+| `generate_image` | Create a new image from a prompt; request native GIF only when advertised. |
+| `edit_image` | Change existing image(s), or generate guided by 1-5 still references; native GIF only when advertised. |
 | `remove_background` | Cut out a flat, solid-color backdrop locally (no network, no quota). |
-| `auth_status` | Check sign-in, plan and usage limits (no quota). |
-| `sign_in` | Start a ChatGPT sign-in; relay the returned link or code to the user. |
+| `auth_status` | Check legacy still-image sign-in, plan and usage limits (no quota). |
+| `sign_in` | Start legacy integration sign-in. For native CLI GIF login use the user’s own `codex login` with ChatGPT. |
 
 Parameter details and service behavior: `references/tools.md`.
 
@@ -29,7 +29,7 @@ Parameter details and service behavior: `references/tools.md`.
 - **One call per distinct asset.** `n` (1-4) is only for variants of the *same* prompt. Many assets → one call each, with its own prompt.
 - Every image counts against the user's ChatGPT usage limits. Don't generate speculative extras; ask before large batches (more than ~6 images).
 - **The service picks resolution and quality.** Choose the shape with `aspect_ratio` (or describe the orientation in the prompt). Don't promise exact pixel sizes; if exact dimensions are required, generate the closest aspect ratio, then resize or crop with local tools.
-- **Native animation:** check `imagegen://capabilities` and the current tool schema first. When an explicitly capable adapter is present, use `output_format: "gif"` (or a `.gif` output path / `gif` options), `n: 1`, and optional `gif.frame_count` (2–16, default 9) and `gif.frame_duration_ms` (20–2000, default 200, rounded to 10 ms). Report actual frame timing and loop metadata; the JPEG preview is only the first frame. With the shipped legacy provider, tell the user native animation is unavailable; do not force flags, use another charged API, rename a still image or falsely imply verified animation. Animation edit references must be still images.
+- **Native animation:** check `imagegen://capabilities` and the current tool schema first. When an explicitly capable adapter is present, use `output_format: "gif"` (or a `.gif` output path / `gif` options), `n: 1`, and optional `gif.frame_count` (2–16, default 9) and `gif.frame_duration_ms` (20–2000, default 200, rounded to 10 ms). Report actual frame timing and loop metadata; the JPEG preview is only the first frame. With the shipped legacy provider, tell the user native animation is unavailable; do not force unsupported flags, use another charged API, rename a still image or falsely imply verified animation. Animation edit references must be still images. The native CLI adapter requires the user’s own ChatGPT login; its quota is separate from what the legacy auth tools report. Live generation and still-reference editing were verified on the desktop baseline; do not promise another account or version will have access.
 - **Transparent assets:** pass `background: "transparent"` and keep the alpha. The result says `alpha verified` when the PNG really has transparency. If it comes back opaque, see *Transparent images* below.
 - **Never overwrite** an existing asset unless the user asked for replacement. The tools already refuse to overwrite and pick a `-2`, `-3`… sibling; prefer descriptive versioned names such as `hero-v2.png`.
 - If a tool reports **not signed in / session expired**, call `sign_in` and give the user the link (or device code) verbatim, or ask them to run the login command named in the error. Then call `auth_status`.

@@ -36,5 +36,14 @@ export function capabilitiesFor(provider: ProviderCapabilities = LEGACY_PROVIDER
     formats: { ...CAPABILITIES.formats, ...(supported ? { gif: "native_animation_lossless" } : {}) },
     unavailable: CAPABILITIES.unavailable.filter((format) => format !== "gif" || !supported),
     native_animation: { ...CAPABILITIES.native_animation, ...provider.nativeAnimation },
+    ...(provider.nativeCli ? { native_cli_animation: {
+      ...provider.nativeCli,
+      still_route: "legacy_codex_compatibility",
+      animation_route: provider.nativeCli.status === "ready" ? "native_codex_cli_animation" : "unavailable",
+      authentication: "existing_chatgpt_sign_in_in_official_cli",
+      live_verification: "native_generate_and_reference_edit_verified_on_desktop_baseline",
+      current_account_entitlement: "checked_at_request_time",
+      opt_out: "CODEX_IMAGEGEN_NATIVE_ANIMATION=off",
+    } } : {}),
   };
 }
